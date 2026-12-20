@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import device, image, names, paths, remote
+from . import device, image, names, paths, remote, stream
 from .checker import run_check
 from .config import Settings
 from .job import Job
@@ -31,10 +31,9 @@ def plist_get(path: str, key: str):
 
 def finish_local(s: Settings, udid: str) -> None:
     """Delete the local copy unless asked to keep it."""
-    if s.keep_local == "1":
+    if s.keep_local == "1" and os.path.isdir(paths.img_path(s, udid)):
         log(f"keeping local image (IDB_KEEP_LOCAL=1): {paths.img_path(s, udid)}")
-    else:
-        shutil.rmtree(paths.stage_dir(s, udid), ignore_errors=True)
+    elif paths.remove_tree(paths.stage_dir(s, udid)):
         log("local copy deleted")
 
 
@@ -87,6 +86,9 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
         log("resuming an interrupted upload first")
         remote.upload(s, udid, remote.stage_rname(s, udid))
 
+    # changed bands of a streamed run that crashed before its upload started: never upload those
+    shutil.rmtree(paths.pending_bands(s, udid), ignore_errors=True)
+
     # 1. attach (from here until the upload starts, an error or Ctrl-C deletes the local copy)
     log("[1/5] getting the image")
     job.discard = stage
@@ -97,6 +99,9 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     existing = remote.find_remote(s, udid)
     if existing and existing != rname:
         remote.rename_remote(s, existing, rname)    # phone renamed, or an older UDID-only folder
+    if existing and s.mode == "stream":
+        _backup_streamed(s, job, udid, rname, name, net)
+        return
     if existing:
         remote.download(s, udid, rname)
     else:
@@ -144,10 +149,13 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     log(f"=== {name}: done — on Drive as '{rname}'")
 
 
-def _tee_run(cmd, logfile: str) -> int:
-    """Run cmd, copying its output (stdout + stderr) to our stdout and to logfile."""
+def _tee_run(cmd, logfile: str, guard=None) -> int:
+    """Run cmd, copying its output (stdout + stderr) to our stdout and to logfile.
+    guard: a stream.DiskGuard that may stop the process when the disk runs low."""
     with open(logfile, "wb") as f, subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                     stderr=subprocess.STDOUT, env=child_env()) as p:
+        if guard is not None:
+            guard.proc = p
         out = sys.stdout.buffer
         for line in p.stdout:
             out.write(line)
@@ -155,6 +163,64 @@ def _tee_run(cmd, logfile: str) -> int:
             f.write(line)
             f.flush()
         return p.wait()
+
+
+def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, net: list) -> None:
+    """Back up into the image on Drive through a stream mount; upload only the changed bands.
+    Step 1 of backup_device (lock, pending upload, markers, renaming) is already done."""
+    mnt, bands = paths.mnt_path(s, udid), paths.pending_bands(s, udid)
+    stream.check_space(s)
+    os.makedirs(s.log_dir, exist_ok=True)
+    blog = f"{s.log_dir}/{udid}-{_stamp()}.log"
+    log(f"streaming '{names.display_name(rname)}' from Drive — only the parts needed are downloaded")
+    before = stream.listing(s, rname)
+    st = stream.Stream(s, udid, rname, f"{blog}.rclone")
+    job.stream = st
+    st.start()
+    guard = st.guard = stream.DiskGuard(s, st.cache).start()
+    job.mnt = mnt
+    image.attach(s, st.mp, mnt)
+    guard.fail_if_tripped()
+
+    log(f"[2/5] backing up the iPhone — keep it unlocked; it may ask for its passcode. Log: {blog}")
+    rc = _tee_run(["idevicebackup2", "-u", udid, *net, "backup", mnt], blog, guard)
+    guard.proc = None
+    guard.fail_if_tripped()
+    with open(blog, encoding="utf-8", errors="replace") as f:
+        succeeded = "Backup Successful" in f.read()
+    if rc != 0 or not succeeded:
+        die(f"backup failed (exit {rc}) — Google Drive still holds the previous backup. See {blog}")
+
+    if s.check == "1":
+        log("[3/5] checking the new backup")
+        with open(blog, "a", encoding="utf-8") as f:
+            rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stderr, f), quick=True)
+        if rc != 0:
+            die(f"the new backup failed its check — NOT uploaded; Google Drive keeps the previous backup. See {blog}")
+    image.detach(mnt)
+    job.mnt = ""
+    if s.check == "1":
+        log("[4/5] checking the image (file system check over the stream)")
+        if not job.progress("checking the file system", image.fsck, s, st.mp, f"{blog}.fsck", job):
+            die(f"the image file system check failed — NOT uploaded; Google Drive keeps the previous backup. "
+                f"See {blog}.fsck")
+    guard.fail_if_tripped()
+    st.stop()
+    job.stream = None
+    if stream.listing(s, rname) != before:
+        die("the backup on Drive changed during this run (another Mac, or a manual change?) — nothing "
+            f"uploaded. Run '{paths.PROG} verify {udid}' before the next backup.")
+    count, size = st.collect(bands)
+    # job.discard stays: a failure before the upload has written its pending-upload marker still
+    # deletes everything; after that, the marker keeps the bands for 'resume'
+    if count == 0:
+        shutil.rmtree(bands, ignore_errors=True)
+        log("[5/5] nothing changed in the image — nothing to upload")
+    else:
+        log(f"[5/5] uploading {count} changed band(s), {human(size)}, to Google Drive")
+        remote.upload(s, udid, rname)
+    finish_local(s, udid)
+    log(f"=== {name}: done — on Drive as '{rname}'")
 
 
 # ---------------------------------------------------------------- verify
@@ -290,6 +356,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
             remote.rename_remote(s, existing, rname)
 
     os.makedirs(stage, exist_ok=True)
+    shutil.rmtree(paths.pending_bands(s, udid), ignore_errors=True)
     device.check_space(s, udid, nbytes)
     log("[2/5] creating the encrypted image")
     job.discard = stage

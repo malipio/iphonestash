@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""rclone wrapper: FAKE_UPLOAD_FAIL=1 simulates a network failure part-way through an upload."""
+"""rclone wrapper: FAKE_UPLOAD_FAIL=1 simulates a network failure part-way through an upload
+(sync of a local image, or copy of the changed bands of a streamed backup)."""
 import os
 import subprocess
 import sys
 
 real = os.environ.get("REAL_RCLONE", "/opt/homebrew/bin/rclone")
 args = sys.argv[1:]
-if os.environ.get("FAKE_UPLOAD_FAIL") == "1" and args[:1] == ["sync"] and args[1].startswith("/"):
+if os.environ.get("FAKE_UPLOAD_FAIL") == "1" and args[:1] in (["sync"], ["copy"]) and args[1].startswith("/"):
     subprocess.run([real, "copy", args[1], args[2], "--max-transfer", "5M", "--cutoff-mode", "hard", "-q"])
     print("simulated network failure", file=sys.stderr)
     sys.exit(1)

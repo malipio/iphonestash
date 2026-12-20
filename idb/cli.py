@@ -14,6 +14,14 @@ from .log import Fatal, die, human, log
 from .run import need, ok, out, run
 
 
+def size_text(n: int) -> str:
+    """Bytes as a setting value: 34359738368 -> "32G"."""
+    for unit, mult in (("T", 1024 ** 4), ("G", 1024 ** 3), ("M", 1024 ** 2), ("K", 1024)):
+        if n >= mult and n % mult == 0:
+            return f"{n // mult}{unit}"
+    return str(n)
+
+
 def usage(s: Settings) -> str:
     p = paths.PROG
     return f"""Back up iPhones into per-device encrypted disk images on Google Drive.
@@ -22,7 +30,8 @@ Usage: {p} <command> [args]
 
   init [--remote NAME]  pick the rclone remote (saved in the config file), store the image passphrase
   devices            list connected iPhones (USB and Wi-Fi)
-  backup [UDID...]   attach -> backup -> upload -> delete local copy (default: all connected)
+  backup [UDID...]   stream the image from Drive -> backup -> check -> upload changed bands
+                     (default: all connected; IDB_MODE=download downloads it whole first)
   list               list backups on Google Drive
   resume [NAME|UDID...]  finish interrupted uploads (default: all pending)
   import FOLDER [UDID]  move an existing Finder backup folder to Drive (next backup continues it)
@@ -41,6 +50,7 @@ For encrypted backups, verify/check ask for the iPhone backup password (or set B
 Settings (environment variables, or IDB_*=value lines in {s.config_file}):
   IDB_REMOTE={s.remote} IDB_REMOTE_DIR={s.remote_dir}
   IDB_STAGING={s.staging}
+  IDB_MODE={s.mode} IDB_STREAM_LIMIT={size_text(s.stream_limit)} IDB_STREAM_RESERVE={size_text(s.stream_reserve)}
   IDB_KEEP_LOCAL={s.keep_local} IDB_COMPACT={s.compact} IDB_FORCE={s.force}
   IDB_IMAGE_SIZE={s.image_size} IDB_BAND_MB={s.band_mb}
   IDB_CHECK={s.check} IDB_VERIFY_SAMPLE={s.sample} IDB_PROGRESS_SECS={s.progress_secs}

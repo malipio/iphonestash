@@ -101,14 +101,14 @@ class World:
         self._logfile(args).write_text(p.stdout)
         return Result(p.returncode, p.stdout)
 
-    def interrupt(self, *args: str, after: float, **env: str) -> Result:
-        """Start the tool in its own process group and press Ctrl-C (SIGINT) after `after` seconds."""
+    def interrupt(self, *args: str, after: float, sig: int = signal.SIGINT, **env: str) -> Result:
+        """Start the tool in its own process group and press Ctrl-C (SIGINT, or `sig`) after `after` seconds."""
         log = self._logfile(args)
         with open(log, "w") as f:
             p = subprocess.Popen([str(TOOL), *args], env={**self.env, **env}, stdin=subprocess.DEVNULL,
                                  stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
             time.sleep(after)
-            os.killpg(p.pid, signal.SIGINT)
+            os.killpg(p.pid, sig)
             rc = p.wait(timeout=120)
         time.sleep(1)
         return Result(rc, log.read_text(errors="replace"))
@@ -136,6 +136,14 @@ class World:
         mounts = subprocess.run(["mount"], capture_output=True, text=True).stdout
         images = subprocess.run(["hdiutil", "info"], capture_output=True, text=True).stdout
         return not leftovers and str(self.work) not in mounts and str(self.work) not in images
+
+    def band_times(self, name: str = "Test iPhone") -> dict:
+        """Modification time of every band of a backup on the fake Drive."""
+        return {p.name: p.stat().st_mtime_ns for p in (self.drive / label(name) / "bands").iterdir()}
+
+    def leftover_processes(self) -> str:
+        """Processes (rclone, fake tools) still running with this test's folder in their command line."""
+        return subprocess.run(["pgrep", "-lf", f"{self.work}/"], capture_output=True, text=True).stdout
 
     def same_as_phone(self, match: str = U) -> bool:
         """Mount by name, compare with what the fake phone produced, unmount."""

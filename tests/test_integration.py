@@ -7,6 +7,7 @@ import os
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -52,6 +53,8 @@ def test_interrupted_upload_then_resume(world):
     world.run("backup")
     world.run("backup", FAKE_UPLOAD_FAIL="1")
     assert (world.stage / U / "pending-upload").is_file(), "local copy and marker kept"
+    assert (world.stage / U / "pending-bands").is_dir(), "streamed: the changed bands are kept"
+    assert not (world.stage / U / "stream-cache").exists(), "the stream cache is gone"
     assert (world.drive / f"{U}.incomplete").exists()
     r = world.run("mount", U)
     assert "upload is pending" in r, "mount refused while an upload is pending"
@@ -59,6 +62,55 @@ def test_interrupted_upload_then_resume(world):
     world.run("resume")
     assert not (world.drive / f"{U}.incomplete").exists(), "resume finishes the upload"
     assert world.clean() and world.same_as_phone()
+
+
+def test_streamed_backup_uploads_only_changed_bands(world):
+    world.run("backup")
+    before = world.band_times()
+    r = world.run("backup")
+    assert "streaming" in r and "downloading" not in r, r.out
+    after = world.band_times()
+    unchanged = [b for b in before if after.get(b) == before[b]]
+    assert unchanged and len(after) > len(unchanged), "some bands rewritten, the rest left alone"
+    assert not list(world.drive.rglob("._*")) and not list(world.drive.rglob(".DS_Store")), "no macOS litter"
+    assert world.clean() and not world.leftover_processes() and world.same_as_phone()
+
+
+def test_download_mode_still_works(world):
+    world.run("backup")
+    r = world.run("backup", IDB_MODE="download")
+    assert "downloading" in r and "compacting" in r and "streaming" not in r, r.out
+    assert world.clean() and world.same_as_phone()
+    assert "IDB_MODE must be" in world.run("backup", IDB_MODE="fast")
+
+
+def test_streamed_out_of_disk_space_stops_cleanly(world):
+    world.run("backup")
+    before = world.snap()
+    r = world.run("backup", IDB_STREAM_RESERVE="100000T")
+    assert r.rc != 0 and "IDB_STREAM_RESERVE" in r and world.snap() == before, "refused before starting"
+    # IDB_FORCE skips the check before the run, so the watcher stops it while the backup runs
+    r = world.run("backup", IDB_STREAM_RESERVE="100000T", IDB_FORCE="1", FAKE_SLEEP="6")
+    assert r.rc != 0 and "out of disk space" in r, r.out
+    assert world.snap() == before, "Drive unchanged"
+    assert world.clean() and not world.leftover_processes(), "mount, rclone and cache gone"
+    r = world.run("backup")
+    assert "all done" in r and world.clean() and world.same_as_phone(), "next run works normally"
+
+
+def test_streamed_hard_kill_leaves_drive_unchanged(world):
+    world.run("backup")
+    before = world.snap()
+    world.interrupt("backup", after=4, sig=signal.SIGKILL, FAKE_SLEEP="8")
+    assert world.snap() == before, "Drive unchanged after kill -9"
+    assert "nfsmount" in world.leftover_processes(), "test setup: the orphaned rclone is still running"
+    r = world.run("unmount", U)
+    assert world.snap() == before, "unmount after a crash doesn't delete anything on Drive"
+    assert world.clean() and not world.leftover_processes(), r.out
+    world.interrupt("backup", after=4, sig=signal.SIGKILL, FAKE_SLEEP="8")
+    r = world.run("backup")
+    assert "left by an earlier run" in r and "all done" in r, r.out
+    assert world.clean() and not world.leftover_processes() and world.same_as_phone()
 
 
 def test_incomplete_marker_from_another_mac_refused(world):

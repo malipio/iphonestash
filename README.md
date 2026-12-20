@@ -3,8 +3,9 @@
 Back up iPhones to **Google Drive** without keeping a copy of the backup on the Mac.
 
 Each iPhone gets its own **encrypted disk image** on Google Drive. On every run, the tool
-downloads the image, mounts it, makes an incremental iPhone backup into it, uploads only the
-parts that changed and deletes the local copy.
+attaches the image **streamed from Drive** (only the parts the backup touches are downloaded),
+makes an incremental iPhone backup into it, checks it, uploads only the parts that changed and
+deletes what it kept locally.
 
 ```
 ./iphone-gdrive-backup backup        # back up every connected iPhone
@@ -68,7 +69,12 @@ This tool avoids these problems:
 For each connected iPhone:
 
 1. **Attach**
-   - Download the phone's image from Drive, or create a new encrypted image on the first run.
+   - **Stream** the phone's image from Drive (the default, `IDB_MODE=stream`): rclone mounts the
+     image's folder (`rclone nfsmount`), reads fetch only what is needed, and every change stays
+     in a private local cache. rclone never uploads on its own. See
+     [docs/streaming-spec.md](docs/streaming-spec.md).
+   - Or, with `IDB_MODE=download`, download the whole image first (the old way).
+   - On the first run, create a new encrypted image locally instead.
    - If the phone has been renamed, rename its folder on Drive first (see [Backup names](#backup-names-on-drive)).
    - Mount it at a private mount point that isn't shown in Finder.
 2. **Backup**
@@ -77,9 +83,13 @@ For each connected iPhone:
    - **Quick check:** the new backup must be complete (required files present, `SnapshotState = finished`, right iPhone). If not, nothing is uploaded.
 3. **Detach**
    - Unmount the image.
-   - Compact it, to free space left by deleted files.
+   - Compact it, to free space left by deleted files (downloaded images only; a streamed run
+     never compacts).
    - **File system check** (`fsck_hfs`). If it fails, nothing is uploaded.
-   - Upload the changed bands with `rclone sync`. rclone checks each uploaded file with MD5.
+   - Streamed: stop rclone without uploading, make sure the copy on Drive hasn't changed during
+     the run, and take the changed bands out of the cache.
+   - Upload the changed bands (`rclone copy --checksum` of the changed bands, or `rclone sync`
+     of a downloaded image). rclone checks each uploaded file with MD5.
    - Delete the local copy.
 
 What the tool does not do:
@@ -245,8 +255,11 @@ IDB_VERIFY_SAMPLE="200"
 | `IDB_REMOTE_DIR` | `iPhoneBackups` | Folder on Google Drive. |
 | `IDB_STAGING` | `~/Library/Caches/iphone-gdrive-backup` | Where the temporary local image is kept during a run. Point it at an external disk if the internal one is short on space. |
 | `IDB_LOG_DIR` | `~/Library/Logs/iphone-gdrive-backup` | Backup logs. |
+| `IDB_MODE` | `stream` | `stream` = attach the image streamed from Drive and upload only the changed bands. `download` = download the whole image first (needs its full size on disk; compacts it). |
+| `IDB_STREAM_LIMIT` | `32G` | Streamed runs: soft limit for local disk use. Above it the run warns once and goes on. Also caps rclone's cache of bands that were only read. |
+| `IDB_STREAM_RESERVE` | `2G` | Streamed runs: free space that is never used. A run refuses to start with less, and stops cleanly (nothing uploaded, Drive unchanged) if free space falls under it. |
 | `IDB_KEEP_LOCAL` | `0` | `1` = keep the local image after upload. The next run then skips most of the download (it is a fast `rclone sync`), at the cost of disk space. |
-| `IDB_COMPACT` | `1` | `1` = compact the image before upload. |
+| `IDB_COMPACT` | `1` | `1` = compact the image before upload (downloaded images only). |
 | `IDB_FORCE` | `0` | `1` = ignore the free-space check and the "incomplete upload" marker. |
 | `IDB_IMAGE_SIZE` | `1t` | Maximum size of a **new** image. It is sparse, so it only uses what is written. |
 | `IDB_BAND_MB` | `64` | Band size of a **new** image. Bigger means fewer files on Drive but larger uploads per change. |
@@ -266,12 +279,15 @@ image.**
 |---|---|
 | New backup fails its check (incomplete backup, file system error) | **Not uploaded.** Local copy deleted, Drive keeps the previous backup. |
 | Backup fails on the iPhone (unplugged, locked, error) | Local copy deleted. **Drive keeps the previous backup.** The tool exits with an error and points to the log. |
-| Ctrl-C or crash while downloading or backing up | Image unmounted, local copy deleted, Drive unchanged. |
-| Upload interrupted (network, sleep, Google's 750 GB/day upload limit) | The local image is **kept** with a `pending-upload` marker, and Drive gets a `<UDID>.incomplete` marker. The next `backup` (or `resume`) finishes the upload first. |
+| Ctrl-C or crash while downloading or backing up | Image unmounted, stream mount stopped without uploading, local copy deleted, Drive unchanged. |
+| Hard crash or power loss during a streamed run | Drive unchanged. The next command for that iPhone takes over the stale lock, stops the old rclone without uploading anything, and deletes its cache. |
+| Disk runs low during a streamed run | Below `IDB_STREAM_RESERVE` the backup is stopped. Nothing is uploaded, Drive is unchanged, local data is deleted. Free some space and run `backup` again: it starts from the copy on Drive (no big download), only the iPhone backup itself is repeated. |
+| The copy on Drive changed during a streamed run (another Mac, a manual change) | Nothing uploaded. Run `verify`. |
+| Upload interrupted (network, sleep, Google's 750 GB/day upload limit) | The local image (or, streamed, the changed bands) is **kept** with a `pending-upload` marker, and Drive gets a `<UDID>.incomplete` marker. The next `backup` (or `resume`) finishes the upload first. |
 | Drive has an `.incomplete` marker but this Mac has no pending upload (e.g. the upload was interrupted on another Mac) | `backup` refuses to use the possibly inconsistent image. Finish the upload on the other Mac, or set `IDB_FORCE=1`. |
 | Two runs for the same iPhone at once | The second run refuses to start (per-device lock; stale locks from crashed runs are taken over automatically). |
 | Drive unreachable / not signed in | Fatal error. An unreachable Drive is never mistaken for "no backup yet", so an existing backup is never replaced by a new, empty one. |
-| Not enough free disk space | Stops before downloading. |
+| Not enough free disk space | Stops before downloading (streamed: less than `IDB_STREAM_RESERVE` free). |
 
 Google Drive also keeps replaced and deleted files (old revisions and the trash) for about 30 days,
 which is an extra safety net.
@@ -454,17 +470,22 @@ backup out of MobileSync first.
 
 ## Disk space, upload size and Drive quota
 
-- **Local disk during a run:** about the size of the iPhone's backup, which is roughly the
-  phone's *used* storage minus iCloud-only data and apps. The tool estimates it from the phone
-  and refuses to start if there isn't enough free space. Use `IDB_STAGING=/Volumes/<external>/…`
-  to use an external disk instead.
+- **Local disk during a streamed run (the default):** the bands the backup changes, plus a small
+  cache of what it read. A 117 GB image with 9.7 GB of changes needed 10 GB. Soft limit
+  `IDB_STREAM_LIMIT` (32G): above it you get a warning. If free space falls under
+  `IDB_STREAM_RESERVE` (2G), the run stops cleanly: nothing is uploaded, Drive is unchanged, the
+  local data is deleted, and the next run starts again normally.
+- **Local disk with `IDB_MODE=download` and for the first backup:** about the size of the
+  iPhone's backup, which is roughly the phone's *used* storage minus iCloud-only data and apps.
+  The tool estimates it from the phone and refuses to start if there isn't enough free space. Use
+  `IDB_STAGING=/Volumes/<external>/…` to use an external disk instead.
 - **Local disk between runs:** nothing (unless `IDB_KEEP_LOCAL=1`).
 - **First upload:** the full backup.
 - **Later uploads:** only the 64 MB bands that changed. A small change still uploads at least one
   whole band; new photos and videos, message databases and `Manifest.db` make up most of a
   typical incremental upload.
-- **Download on every run:** the whole image (fast: large files, and download is usually faster
-  than upload). `IDB_KEEP_LOCAL=1` avoids it.
+- **Download on every run:** streamed, only what the backup reads plus the bands it changes
+  (0.6 GB for a 117 GB image). With `IDB_MODE=download`, the whole image.
 - **Drive quota:** the image size, plus Drive's 30-day revisions and trash for replaced bands.
 - **Google limits:** ~750 GB upload per day per account (the tool stops cleanly and resumes
   later), and ~2 new files per second (not a problem with 64 MB bands).
@@ -482,8 +503,9 @@ backup out of MobileSync first.
   `diskutil image`.
 - **One passphrase for all images,** stored in the login Keychain. Losing it means losing the
   backups.
-- **Sparse images only shrink when compacted.** The tool compacts on every run; turn it off
-  with `IDB_COMPACT=0` if it ever causes problems.
+- **Sparse images only shrink when compacted.** Streamed runs never compact. Run a backup with
+  `IDB_MODE=download` now and then (it compacts; turn that off with `IDB_COMPACT=0` if it ever
+  causes problems).
 - **No automatic schedule yet.** Run it yourself, or add a `launchd` job (e.g. nightly, or when
   the iPhone is connected).
 - **Not visible in Finder.** Showing Drive backups in Finder's *Manage Backups* / *Restore Backup*

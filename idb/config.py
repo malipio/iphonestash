@@ -93,12 +93,26 @@ class Settings:
     sample: str
     progress_secs: str
     passphrase_env: str
+    mode: str = "stream"
+    stream_limit: int = 32 * 1024 ** 3
+    stream_reserve: int = 2 * 1024 ** 3
 
     @property
     def rclone_opts(self) -> list:
         return ["--transfers", "4", "--checkers", "8", "--retries", "5", "--low-level-retries", "20",
                 "--drive-chunk-size", "64M", "--stats", f"{self.progress_secs}s", "--stats-one-line",
                 "--stats-log-level", "NOTICE"]
+
+
+_SIZE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?)(?:I?B)?$", re.IGNORECASE)
+
+
+def parse_size(text: str) -> int | None:
+    """"32G", "500M", "1.5T", "1048576" -> bytes (binary units); None if not a size."""
+    m = _SIZE.match(text.strip())
+    if not m:
+        return None
+    return int(float(m.group(1)) * 1024 ** " KMGT".index(m.group(2).upper() or " "))
 
 
 def load(env=None) -> Settings:
@@ -117,6 +131,16 @@ def load(env=None) -> Settings:
     if not band.isdigit():
         from .log import die
         die(f"IDB_BAND_MB must be a number (got '{band}')")
+    mode = get("IDB_MODE", "stream")
+    if mode not in ("stream", "download"):
+        from .log import die
+        die(f"IDB_MODE must be 'stream' or 'download' (got '{mode}')")
+    sizes = {}
+    for key, default in (("IDB_STREAM_LIMIT", "32G"), ("IDB_STREAM_RESERVE", "2G")):
+        sizes[key] = parse_size(get(key, default))
+        if sizes[key] is None:
+            from .log import die
+            die(f"{key} must be a size like 32G or 500M (got '{get(key, default)}')")
     return Settings(
         config_file=config_path(env),
         remote=get("IDB_REMOTE", "gdrive"),
@@ -132,4 +156,7 @@ def load(env=None) -> Settings:
         sample=get("IDB_VERIFY_SAMPLE", "100"),
         progress_secs=get("IDB_PROGRESS_SECS", "10" if tty else "60"),
         passphrase_env=env.get("IDB_PASSPHRASE", ""),
+        mode=mode,
+        stream_limit=sizes["IDB_STREAM_LIMIT"],
+        stream_reserve=sizes["IDB_STREAM_RESERVE"],
     )

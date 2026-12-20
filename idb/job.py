@@ -7,7 +7,7 @@ import signal
 import threading
 import time
 
-from . import image
+from . import image, paths
 from .log import die, duration, human, log
 
 
@@ -84,8 +84,9 @@ class Ticker:
 
 
 class Job:
-    """What to undo if a command stops early: an attached image, an fsck device, an unfinished
-    local copy (deleted only on failure and only if no upload is pending), the lock."""
+    """What to undo if a command stops early: an attached image, an fsck device, a stream mount
+    (stopped without uploading), an unfinished local copy (deleted only on failure and only if no
+    upload is pending), the lock."""
 
     def __init__(self, s):
         self.s = s
@@ -94,9 +95,14 @@ class Job:
         self.discard = ""
         self.lock = ""
         self.ticker = None
+        self.stream = None
 
     def take_lock(self, udid: str) -> None:
         self.lock = take_lock(self.s.staging, udid)
+        # with the lock held, a stream mount or rclone for this device can only be left over from a
+        # crashed run: remove it before anything else looks at (or deletes) the staging folder
+        from . import stream
+        stream.stop_stale(self.s, udid)
 
     def release_lock(self) -> None:
         if self.lock:
@@ -135,9 +141,16 @@ class Job:
                 import subprocess
                 subprocess.run(["hdiutil", "detach", "-force", self.dev],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if self.stream:
+                log("stopping the stream mount (nothing is uploaded)" if failed else "stopping the stream mount")
+                try:
+                    self.stream.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+                self.stream = None
             if self.discard and failed and not os.path.isfile(f"{self.discard}/pending-upload"):
-                shutil.rmtree(self.discard, ignore_errors=True)
-                log("unfinished local copy deleted — Google Drive is unchanged")
+                if paths.remove_tree(self.discard):
+                    log("unfinished local copy deleted — Google Drive is unchanged")
             self.release_lock()
         finally:
             signal.signal(signal.SIGINT, old)

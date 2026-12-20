@@ -116,8 +116,9 @@ def download(s: Settings, udid: str, folder: str) -> None:
 def upload(s: Settings, udid: str, folder: str) -> None:
     """Upload the (unmounted) local image; resumable through the pending-upload marker."""
     from . import image
-    stage, img = paths.stage_dir(s, udid), paths.img_path(s, udid)
-    if not os.path.isdir(img):
+    stage, img, bands = paths.stage_dir(s, udid), paths.img_path(s, udid), paths.pending_bands(s, udid)
+    streamed = os.path.isdir(bands)         # a streamed backup: only its changed bands are here
+    if not streamed and not os.path.isdir(img):
         die(f"nothing to upload: {img} is missing")
     if image.is_mounted(paths.mnt_path(s, udid)):
         die("refusing to upload a mounted image")
@@ -127,7 +128,13 @@ def upload(s: Settings, udid: str, folder: str) -> None:
     run(["rclone", "mkdir", f"{s.remote}:{s.remote_dir}"])
     run(["rclone", "touch", r_marker(s, udid)])
     log(f"uploading changes to {r_path(s, folder)}")
-    run(["rclone", "sync", img, r_path(s, folder), *s.rclone_opts, "--drive-stop-on-upload-limit"])
+    if streamed:
+        # copy, not sync: the rest of the bundle stays as it is on Drive; --checksum skips bands that
+        # already arrived in an interrupted earlier attempt
+        run(["rclone", "copy", bands, r_path(s, folder), "--checksum", *s.rclone_opts,
+             "--drive-stop-on-upload-limit"])
+    else:
+        run(["rclone", "sync", img, r_path(s, folder), *s.rclone_opts, "--drive-stop-on-upload-limit"])
     run(["rclone", "deletefile", r_marker(s, udid)])
     os.remove(os.path.join(stage, "pending-upload"))
     log("upload complete")

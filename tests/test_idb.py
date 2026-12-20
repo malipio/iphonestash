@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from idb import config, job, log, names, remote
+import json
+
+from idb import config, job, log, names, paths, remote, stream
 from idb.log import Fatal
 
 U = "FAKE0000-0000000000AABBCC"
@@ -161,3 +163,60 @@ class Format(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sizes(unittest.TestCase):
+    def test_parse_size(self):
+        self.assertEqual(config.parse_size("32G"), 32 * 1024 ** 3)
+        self.assertEqual(config.parse_size("500mb"), 500 * 1024 ** 2)
+        self.assertEqual(config.parse_size("1.5T"), int(1.5 * 1024 ** 4))
+        self.assertEqual(config.parse_size("4096"), 4096)
+        self.assertIsNone(config.parse_size("lots"))
+
+    def test_stream_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = config.load({"IDB_CONFIG": f"{d}/none", "HOME": d})
+            self.assertEqual((s.mode, s.stream_limit, s.stream_reserve), ("stream", 32 * 1024 ** 3, 2 * 1024 ** 3))
+            with mock.patch.object(log, "log"), self.assertRaises(Fatal):
+                config.load({"IDB_CONFIG": f"{d}/none", "IDB_STREAM_LIMIT": "big"})
+
+
+class StreamCache(unittest.TestCase):
+    def meta(self, root, rel, size, dirty, ranges):
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "w") as f:
+            json.dump({"Size": size, "Dirty": dirty, "Rs": [{"Pos": p, "Size": n} for p, n in ranges]}, f)
+
+    def test_dirty_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.meta(d, "bands/0", 64, True, [(0, 64)])
+            self.meta(d, "bands/1", 64, False, [(0, 8)])            # only read
+            self.meta(d, "bands/2", 64, True, [(0, 8), (32, 32)])   # dirty but not fully cached
+            self.meta(d, "bands/._0", 4096, True, [(0, 4096)])      # AppleDouble litter
+            self.meta(d, "._.", 4096, True, [(0, 4096)])
+            self.meta(d, ".DS_Store", 10, True, [(0, 10)])
+            self.meta(d, "token", 0, True, [])
+            self.assertEqual(stream.dirty_files(d),
+                             [("bands/0", 64, True), ("bands/2", 64, False), ("token", 0, True)])
+
+    def test_find_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(f"{d}/gdrive/iPhoneBackups/A [x].sparsebundle/bands")
+            self.assertEqual(stream.find_root(d, "A [x].sparsebundle"), f"{d}/gdrive/iPhoneBackups/A [x].sparsebundle")
+            with mock.patch.object(log, "log"), self.assertRaises(Fatal):
+                stream.find_root(d, "B.sparsebundle")
+
+
+class RemoveTree(unittest.TestCase):
+    def test_refuses_with_a_mount_inside(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            os.makedirs(f"{d}/stage/stream.sparsebundle/bands")
+            mounts = f"/dev/disk3s5 on / (apfs)\nlocalhost:/x on {d}/stage/stream.sparsebundle (nfs, nodev)\n"
+            with mock.patch("idb.paths.subprocess.run", return_value=mock.Mock(stdout=mounts)), \
+                 mock.patch("idb.log.log"):
+                self.assertFalse(paths.remove_tree(f"{d}/stage"))
+            self.assertTrue(os.path.isdir(f"{d}/stage/stream.sparsebundle/bands"), "nothing deleted")
+            with mock.patch("idb.paths.subprocess.run", return_value=mock.Mock(stdout="/dev/disk3s5 on / (apfs)\n")):
+                self.assertTrue(paths.remove_tree(f"{d}/stage"))
+            self.assertFalse(os.path.exists(f"{d}/stage"))

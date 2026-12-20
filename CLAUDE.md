@@ -4,18 +4,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A macOS-only tool that backs up iPhones to Google Drive (via rclone) without keeping a copy on the Mac. Each iPhone's backup lives in an encrypted sparse-bundle disk image on Drive. Every run: download the image → mount → incremental `idevicebackup2` into it → check → unmount, compact, `fsck_hfs` → `rclone sync` the changed 64 MB bands → delete the local copy. `README.md` is the user-facing reference (commands, `IDB_*` settings, failure handling); `docs/MASTER-PLAN.md` indexes the specs, decisions and milestones.
+A macOS-only tool that backs up iPhones to Google Drive (via rclone) without keeping a copy on the Mac. Each iPhone's backup lives in an encrypted sparse-bundle disk image on Drive. Every run (default `IDB_MODE=stream`, `docs/streaming-spec.md`): `rclone nfsmount` the image's folder with a write-holding VFS cache → attach → incremental `idevicebackup2` into it → check → detach, `fsck_hfs` over the stream → stop rclone without uploading, check the Drive listing is unchanged → move the dirty bands out of the cache → `rclone copy --checksum` them → delete local data. `IDB_MODE=download` (and a device's first backup) works on a full local image instead: download → mount → backup → check → compact, `fsck_hfs` → `rclone sync`. `README.md` is the user-facing reference (commands, `IDB_*` settings, failure handling); `docs/MASTER-PLAN.md` indexes the specs, decisions and milestones.
 
 ## Python only, standard library only
 
 - `iphone-gdrive-backup` (launcher, `#!/usr/bin/env -S python3 -I`) + the `idb/` package. Runtime code must use only the Python standard library (3.9+) and macOS system tools. Nothing is installed to run it.
 - `pyproject.toml` and uv exist for development tooling only (pytest, ruff as dev dependencies; `package = false`). Don't add runtime dependencies.
 - There was a bash version (`iphone-gdrive-backup.sh` + `backup_check.py`), retired on 2026-12-20. State it left behind must keep working: config file format, Keychain item (`iphone-gdrive-backup` / `image-passphrase`), staging layout, lock directories (`<staging>/<UDID>.lock/pid`), log names and Drive layout. Don't change these without a migration.
-- The Python version hasn't done a real backup to Drive yet (milestone 1 in the master plan).
+- Real streamed backups to Drive done on 2026-12-20: old iPhone 5 (1 GB, verified) and big iPhone (117 GB, 9 GiB of changes, 34 min over USB). Milestone 1 still needs a `verify` of big iPhone.
 
 ## idb/ layout
 
-`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `IDB_PASSPHRASE`/`IDB_CONFIG` are never read from the file), `run.py` (subprocess helpers; `child_env()` strips `IDB_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m idb.checker`).
+`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `stream.py` (rclone NFS mount with a write-holding cache, dirty-band collection, disk guard, clean-up of stale mounts), `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `IDB_PASSPHRASE`/`IDB_CONFIG` are never read from the file), `run.py` (subprocess helpers; `child_env()` strips `IDB_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m idb.checker`).
 
 ## Rules the code depends on
 
@@ -24,6 +24,8 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 - A Drive that can't be reached is a fatal error. It must never be treated as "no backup yet".
 - Drive folder names look like `<device name> (<marketing model>) [<UDID>].sparsebundle`, and the UDID inside the brackets is the key. Old `<UDID>.sparsebundle` names are still recognised and renamed. Two folders for one UDID cause a refusal. Users can match a backup by any case-insensitive part of its name.
 - The tool never touches `~/Library/Application Support/MobileSync`.
+- Streamed runs: rclone must never upload by itself (`--vfs-write-back 87600h`); its cache is deleted before every mount. While a stream mount is up, the staging folder contains a live view of Drive, and deletions there reach Drive at once: delete staging folders only with `paths.remove_tree()` (it refuses if anything is mounted inside), and `Job.take_lock()` clears stale stream mounts/rclone from crashed runs first.
+- Streamed runs don't need more disk than the bands they change: a watcher stops the backup when free space falls under `IDB_STREAM_RESERVE`; that failure, like any other before the upload, leaves Drive unchanged.
 
 ## Testing and lint
 
