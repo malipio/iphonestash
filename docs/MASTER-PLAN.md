@@ -7,6 +7,9 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 |---|---|---|---|
 | [python-port-spec.md](python-port-spec.md) | **done**: the `.sh` was retired on 2026-12-20 | n/a | Python rewrite with the same commands, settings, Keychain item, staging, locks and remote layout as the old `.sh`; now the only implementation |
 | [streaming-spec.md](streaming-spec.md) | **implemented** 2026-12-20, default `IDB_MODE=stream` | python-port | Attach the image on Drive through `rclone nfsmount`; keep writes in a local cache, upload only the changed bands; no full download, little local disk |
+| [streamed-verify-spec.md](streamed-verify-spec.md) | spec 2026-12-20 | streaming | `verify` over a read-only stream: fsck, mount and content check first (minutes), then every band's MD5 read from Drive without touching disk; `--no-md5` for a quick verify |
+| [streamed-mount-spec.md](streamed-mount-spec.md) | spec 2026-12-20, needs a spike (M1–M2) | streamed-verify | `mount` over a read-only stream with a discarded shadow file, ready in about a minute, no full download |
+| [restore-spec.md](restore-spec.md) | spec 2026-12-20, needs a spike incl. a test restore (R1–R3) | streamed-mount | New `restore NAME --to IPHONE` command: confirmation, restore over the stream, password typed into idevicebackup2 |
 | [multi-remote-spec.md](multi-remote-spec.md) | proposed | python-port | Choose the remote per backup (`backup --remote nas`); `list`/`mount`/`verify` across all remotes; SMB and NFS shares; optional target marker and band list; spanning prepared |
 | [finder-bridge-spec.md](finder-bridge-spec.md) | proposed, **needs re-basing** | python-port, multi-remote | Show remote backups in Finder's backup list via a read-only stream mount. Written against the retired `.sh` and one Drive remote: must be re-based on the Python tool and become per-remote, and an SMB/NFS remote can attach the image straight from the share without the `nfsmount` stream |
 | Spanning one backup across shares | future, a section of [multi-remote-spec.md §12](multi-remote-spec.md#12-spanning-future) | multi-remote incl. band list | rclone `union` with `create_policy = mfs`; safe only with the band list, because a missing band reads as zeros |
@@ -23,12 +26,17 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | 2026-12-20 | **Retire the `.sh` now**, before the real-world check of the Python version; delete `backup_check.py` (not a wrapper) | One implementation to maintain; `check` and `python3 -m idb.checker` cover the standalone checker |
 | 2026-12-20 | **Stream the image instead of downloading it** (`IDB_MODE=stream`, default); `download` stays for compacting and as a fallback | Downloading 117 GB took ~1.5 h per run and needed that much disk; the spike read 0.6 GB and kept 10 GB for the same backup, with Drive untouched until the upload |
 | 2026-12-20 | Streaming: **32 GB soft limit, 2 GB hard reserve**; running low stops the run with nothing uploaded | Disk space is short; a failed run must never leave Drive or the Mac inconsistent |
+| 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify big iPhone` refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
+| 2026-12-20 | **Streamed `mount` and a `restore` command**, after streamed verify | Browsing or restoring shouldn't need a 117 GB download; writes go to a shadow file that's thrown away |
 | 2026-12-20 | **Python tooling for development**: uv, pytest, ruff (`pyproject.toml`, dev dependencies only); the bash test runner and fake tools rewritten in Python | No shell scripts left; the tool itself stays standard-library only |
 
 ## Milestones
 | # | Milestone | Spec | Done when |
 |---|---|---|---|
-| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for old iPhone 5 and big iPhone (117 GB, USB, 34 min); still to do: `verify` of big iPhone with the backup password |
+| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for old iPhone 5 and big iPhone (117 GB, USB, 34 min); still to do: `verify` of big iPhone with the backup password, which needs milestone 1a |
+| 1a | Streamed `verify` | streamed-verify | tests pass; `verify big iPhone` with the backup password passes on this Mac |
+| 1b | Streamed `mount` | streamed-mount | M1–M2 answered; tests pass |
+| 1c | `restore` command | restore | R1–R3 answered with a test restore to a spare iPhone; tests pass |
 | 2 | Choose the tool name | n/a | Name decided; the config path and Keychain item stay the same (or are migrated) |
 | 3 | ~~Retire the `.sh`~~ **done 2026-12-20** | python-port §7 | `.sh` and `backup_check.py` deleted; tests ported to pytest |
 | 4 | Multi-remote spike | multi-remote §13 | R1–R6 answered on the real NAS |
@@ -47,5 +55,7 @@ was done first, so there is no `.sh` left to ignore `--remote`/`IDB_REMOTES`.)
 - **`remove NAME@remote`**: a command to delete old copies (multi-remote §15).
 - **Ship order of the target marker and the band list** (multi-remote §15; proposed: marker
   together with the switch, band list right after).
+- **`restore`** options (non-system restore, confirmation text), see
+  [restore-spec.md §8](restore-spec.md#8-open-questions).
 - **Finder bridge**: its own open questions (encryption warning, cache size), see
   [finder-bridge-spec.md §10](finder-bridge-spec.md#10-open-questions).
