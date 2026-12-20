@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Fake ideviceinfo: answers the keys the tool asks for (the last argument is the key)."""
+import os
+import sys
+
+env = os.environ.get
+answers = {
+    "DeviceName": env("FAKE_NAME", "Test iPhone"),
+    "ProductType": env("FAKE_MODEL", "iPhone16,1"),
+    "ProductVersion": "26.6.2",
+    "WillEncrypt": "true" if env("FAKE_ENC") else "false",
+    "TotalDataCapacity": "2000000000",
+    "TotalDataAvailable": "1900000000",
+}
+if sys.argv[-1] in answers:
+    print(answers[sys.argv[-1]])

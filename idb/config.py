@@ -1,0 +1,135 @@
+"""Settings: environment variables > config file (IDB_*=value lines) > defaults.
+
+The config file holds IDB_*=value lines; values may be quoted, and a trailing "# comment" is dropped.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+from dataclasses import dataclass
+
+KC_SERVICE = "iphone-gdrive-backup"
+KC_ACCOUNT = "image-passphrase"
+NEVER_FROM_FILE = ("IDB_PASSPHRASE", "IDB_CONFIG")
+
+_LINE = re.compile(r"^[ \t\n\v\f\r]*(IDB_[A-Z_]+)[ \t\n\v\f\r]*=[ \t\n\v\f\r]*(.*)$")
+_QUOTED = re.compile(r"""^"([^"]*)"|^'([^']*)'""")
+_COMMENT = re.compile(r"[ \t\n\v\f\r]#")
+
+
+def config_path(env=None) -> str:
+    env = os.environ if env is None else env
+    return env.get("IDB_CONFIG") or os.path.expanduser("~/.config/iphone-gdrive-backup/config")
+
+
+def parse_config(text: str) -> dict:
+    """IDB_* values from the config file text (later lines win)."""
+    out = {}
+    for line in text.splitlines():
+        m = _LINE.match(line)
+        if not m:
+            continue
+        key, val = m.group(1), m.group(2)
+        q = _QUOTED.match(val)
+        if q:
+            val = q.group(1) if q.group(1) is not None else q.group(2)
+        else:
+            c = _COMMENT.search(val)
+            if c:
+                val = val[:c.start()]               # drop a trailing "# comment"
+            val = val.rstrip(" \t\n\v\f\r")
+        if key in NEVER_FROM_FILE:
+            continue
+        out[key] = val
+    return out
+
+
+def merged_values(env=None) -> dict:
+    """All IDB_* values: environment first (even when empty), then the config file."""
+    env = os.environ if env is None else env
+    vals = {k: v for k, v in env.items() if k.startswith("IDB_")}
+    try:
+        with open(config_path(env), encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = ""
+    for k, v in parse_config(text).items():
+        if k not in env:                            # environment wins
+            vals[k] = v
+    return vals
+
+
+def save_config(key: str, value: str, env=None) -> str:
+    """Add or replace one KEY=value line in the config file. Returns the file path."""
+    path = config_path(env)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+    pat = re.compile(r"^[ \t\n\v\f\r]*" + re.escape(key) + r"[ \t\n\v\f\r]*=")
+    lines = [ln for ln in lines if not pat.match(ln)] + [f"{key}={value}"]
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(path + ".tmp", path)
+    return path
+
+
+@dataclass
+class Settings:
+    config_file: str
+    remote: str
+    remote_dir: str
+    staging: str
+    log_dir: str
+    image_size: str
+    band_mb: int
+    keep_local: str
+    compact: str
+    force: str
+    check: str
+    sample: str
+    progress_secs: str
+    passphrase_env: str
+
+    @property
+    def rclone_opts(self) -> list:
+        return ["--transfers", "4", "--checkers", "8", "--retries", "5", "--low-level-retries", "20",
+                "--drive-chunk-size", "64M", "--stats", f"{self.progress_secs}s", "--stats-one-line",
+                "--stats-log-level", "NOTICE"]
+
+
+def load(env=None) -> Settings:
+    env = os.environ if env is None else env
+    v = merged_values(env)
+
+    def get(key, default):
+        return v.get(key) or default                # empty value -> default, like ${X:-default}
+
+    home = os.path.expanduser("~")
+    try:
+        tty = sys.stderr.isatty()
+    except (AttributeError, ValueError):
+        tty = False
+    band = get("IDB_BAND_MB", "64")
+    if not band.isdigit():
+        from .log import die
+        die(f"IDB_BAND_MB must be a number (got '{band}')")
+    return Settings(
+        config_file=config_path(env),
+        remote=get("IDB_REMOTE", "gdrive"),
+        remote_dir=get("IDB_REMOTE_DIR", "iPhoneBackups"),
+        staging=get("IDB_STAGING", f"{home}/Library/Caches/iphone-gdrive-backup"),
+        log_dir=get("IDB_LOG_DIR", f"{home}/Library/Logs/iphone-gdrive-backup"),
+        image_size=get("IDB_IMAGE_SIZE", "1t"),
+        band_mb=int(band),
+        keep_local=get("IDB_KEEP_LOCAL", "0"),
+        compact=get("IDB_COMPACT", "1"),
+        force=get("IDB_FORCE", "0"),
+        check=get("IDB_CHECK", "1"),
+        sample=get("IDB_VERIFY_SAMPLE", "100"),
+        progress_secs=get("IDB_PROGRESS_SECS", "10" if tty else "60"),
+        passphrase_env=env.get("IDB_PASSPHRASE", ""),
+    )

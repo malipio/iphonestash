@@ -1,0 +1,289 @@
+"""Integration tests: the real tool against fake iPhone tools, real disk images and a local rclone
+remote standing in for Google Drive (see conftest.py). macOS only; about 2–3 minutes in all.
+
+Run: uv run pytest -m integration            (or: uv run pytest tests/test_integration.py -k names)
+"""
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+import pytest
+
+from conftest import U, file_id, label, make_backup, real_rclone, same_tree
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS (hdiutil, fsck_hfs, ditto)"),
+    pytest.mark.skipif(real_rclone() is None, reason="needs rclone (brew install rclone)"),
+]
+
+ENC = "S3cret pass"
+
+
+def damage(path, offset, size):
+    """Overwrite `size` bytes at `offset` with random data, without truncating the file."""
+    with open(path, "r+b") as f:
+        f.seek(offset)
+        f.write(os.urandom(size))
+
+
+# ------------------------------------------------------------------ backup
+def test_first_and_incremental_backup(world):
+    r = world.run("backup")
+    assert world.folders() == [label("Test iPhone")], "uploaded under a readable name"
+    assert "all done" in r and world.clean() and world.same_as_phone()
+    r = world.run("backup")
+    assert "Incremental backup mode" in r, "second backup is incremental"
+    assert world.clean() and world.same_as_phone()
+
+
+def test_failure_on_the_phone_leaves_drive_unchanged(world):
+    world.run("backup")
+    before = world.snap()
+    world.run("backup", FAKE_FAIL="1")
+    assert world.snap() == before and world.clean()
+
+
+def test_interrupted_upload_then_resume(world):
+    world.run("backup")
+    world.run("backup", FAKE_UPLOAD_FAIL="1")
+    assert (world.stage / U / "pending-upload").is_file(), "local copy and marker kept"
+    assert (world.drive / f"{U}.incomplete").exists()
+    r = world.run("mount", U)
+    assert "upload is pending" in r, "mount refused while an upload is pending"
+    assert str(world.work) not in subprocess.run(["mount"], capture_output=True, text=True).stdout
+    world.run("resume")
+    assert not (world.drive / f"{U}.incomplete").exists(), "resume finishes the upload"
+    assert world.clean() and world.same_as_phone()
+
+
+def test_incomplete_marker_from_another_mac_refused(world):
+    world.run("backup")
+    (world.drive / f"{U}.incomplete").touch()
+    r = world.run("backup")
+    assert "marked incomplete" in r and world.clean()
+
+
+def test_ctrl_c_during_backup(world):
+    world.run("backup")
+    before = world.snap()
+    r = world.interrupt("backup", after=3, FAKE_SLEEP="5")
+    assert r.rc == 130, r.out
+    assert world.snap() == before, "Drive unchanged"
+    assert world.clean(), "unmounted, local copy deleted"
+    world.run("backup")
+    assert world.clean() and world.same_as_phone(), "backup after Ctrl-C works"
+
+
+def test_locks(world):
+    lock = world.stage / f"{U}.lock"
+    lock.mkdir()
+    (lock / "pid").write_text("1\n")                # launchd: always running
+    assert "busy" in world.run("backup"), "lock held by a running process: refused"
+    (lock / "pid").write_text("999999\n")
+    r = world.run("backup")
+    assert "all done" in r and world.clean(), "stale lock taken over"
+
+
+# ------------------------------------------------------------------ import
+@pytest.fixture
+def finder_backup(world):
+    return make_backup(world.work / "finder" / U, "--encrypt", "pw123", "--files", "20", "--name", "Finder iPhone")
+
+
+def tree_hash(folder):
+    return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_import_refusals(world, finder_backup):
+    (finder_backup / "Snapshot").mkdir()
+    r = world.run("import", str(finder_backup))
+    (finder_backup / "Snapshot").rmdir()
+    assert "unfinished" in r and world.folders() == [], "unfinished Finder backup refused"
+    assert "Full Disk Access" in world.run("import", str(world.work / "nope")), "unreadable folder: clear error"
+
+
+def test_import_then_backup_continues(world, finder_backup):
+    src = tree_hash(finder_backup)
+    world.run("import", str(finder_backup))
+    assert world.folders() == [label("Finder iPhone")] and world.clean(), "imported under a readable name"
+    assert tree_hash(finder_backup) == src, "Finder backup unchanged"
+    assert "REPLACE" in world.run("import", str(finder_backup)), "second import refused (would replace)"
+    world.run("mount", "Finder")
+    assert same_tree(finder_backup, world.stage / U / "mnt" / U), "image holds exactly the Finder backup"
+    world.run("unmount", "Finder")
+    r = world.run("backup")
+    assert "Incremental backup mode" in r, "next backup continues incrementally"
+    assert world.folders() == [label("Test iPhone")], "folder takes the phone's name"
+    assert world.clean() and world.same_as_phone()
+
+
+# ------------------------------------------------------------------ verify
+def test_checks_before_upload_and_verify(world):
+    r = world.run("backup", FAKE_ENC=ENC)
+    assert "[3/5] checking the new backup" in r and "[4/5] compacting and checking the image" in r
+    assert "file system check failed" not in r and "all done" in r and world.clean()
+
+    r = world.run("verify", "--sample", "all", BACKUP_PASSWORD=ENC)
+    assert r.rc == 0, r.out
+    for text in ("file system OK", "Manifest.db decrypted", "sample files decrypted correctly",
+                 "passed the SQLite integrity check"):
+        assert text in r
+    assert world.clean()
+
+    r = world.run("verify")
+    assert r.rc == 0 and "decryption checks skipped" in r and world.clean(), "without password: passes"
+
+    r = world.run("verify", U, BACKUP_PASSWORD="wrong")
+    assert r.rc != 0 and "wrong backup password" in r and world.clean()
+
+    before = world.snap()
+    r = world.run("backup", FAKE_ENC=ENC, FAKE_UNFINISHED="1")
+    assert "NOT uploaded" in r and world.snap() == before and world.clean(), "unfinished backup is NOT uploaded"
+
+    bands = world.drive / label("Test iPhone") / "bands"
+    for band in sorted(bands.iterdir())[:3]:
+        damage(band, 1 << 20, 2 << 20)
+    r = world.run("verify", U, BACKUP_PASSWORD=ENC)
+    assert r.rc != 0 and "FAILED" in r and world.clean(), "damaged image on Drive: verify fails"
+
+
+def test_verify_unknown_backup(world):
+    r = world.run("verify", "NOSUCH")
+    assert "no backup on Drive matches" in r and world.clean()
+
+
+# ------------------------------------------------------------------ checker
+@pytest.fixture(scope="module")
+def checker_backups(tmp_path_factory):
+    base = tmp_path_factory.mktemp("ck").resolve()
+    return {"plain": make_backup(base / "plain"), "enc": make_backup(base / "enc", "--encrypt", ENC)}
+
+
+def _rm(rel):
+    return lambda d: (d / rel).unlink()
+
+
+def _status_unfinished(d):
+    with open(d / "Status.plist", "rb") as f:
+        st = plistlib.load(f)
+    st["SnapshotState"] = "new"
+    with open(d / "Status.plist", "wb") as f:
+        plistlib.dump(st, f, fmt=plistlib.FMT_BINARY)
+
+
+def _in(d, domain_path):
+    fid = file_id(domain_path)
+    return d / fid[:2] / fid
+
+
+CHECKER_CASES = {  # id: (base, password, change, extra args, expected text)
+    "plain backup passes": ("plain", "", None, [], "RESULT: OK"),
+    "encrypted backup passes": ("enc", ENC, None, [], "decrypted correctly"),
+    "wrong password": ("enc", "wrong", None, [], "wrong backup password"),
+    "another iPhone's backup": ("plain", "", None, ["--udid", "OTHER0000-000000000000"], "belongs to"),
+    "missing file": ("enc", ENC, lambda d: _in(d, "CameraRollDomain-Media/DCIM/IMG_2.HEIC").unlink(), [],
+                     "missing from the backup"),
+    "truncated file": ("enc", ENC, lambda d: os.truncate(_in(d, "CameraRollDomain-Media/DCIM/IMG_6.HEIC"), 1024), [],
+                       "wrong size"),
+    "damaged database in an encrypted file": ("enc", ENC, lambda d: damage(_in(d, "HomeDomain-Library/db8.sqlitedb"),
+                                                                           4096, 32), [], "SQLite integrity check"),
+    "damaged encrypted Manifest.db": ("enc", ENC, lambda d: damage(d / "Manifest.db", 4096, 1024), [],
+                                      "Manifest.db is damaged"),
+    "damaged plain Manifest.db": ("plain", "", lambda d: damage(d / "Manifest.db", 4096, 1024), [],
+                                  "Manifest.db is damaged"),
+    "unfinished backup": ("plain", "", _status_unfinished, ["--quick"], "did not complete"),
+    "missing Info.plist": ("plain", "", _rm("Info.plist"), ["--quick"], "not a complete backup"),
+}
+
+
+@pytest.mark.parametrize("case", CHECKER_CASES, ids=list(CHECKER_CASES))
+def test_checker(world, checker_backups, case):
+    base, password, change, extra, expected = CHECKER_CASES[case]
+    d = world.work / "ck"
+    shutil.copytree(checker_backups[base], d)
+    if change:
+        change(d)
+    if "--udid" not in extra:
+        extra = ["--udid", U, *extra]
+    r = world.checker(d, *extra, "--password-stdin", "--sample", "all", password=password)
+    assert expected in r and "Traceback" not in r, r.out
+    if expected == "decrypted correctly":
+        assert "RESULT: OK" in r
+
+
+def test_checker_progress(world):
+    d = make_backup(world.work / "plain")
+    r = world.checker(d, "--sample", "all", IDB_PROGRESS_SECS="0")
+    assert re.search(r"read [0-9,]+ of [0-9,]+ files", r.out), r.out
+
+
+# ------------------------------------------------------------------ names
+def test_folder_renames(world):
+    world.run("backup")
+    (world.drive / label("Test iPhone")).rename(world.drive / f"{U}.sparsebundle")   # an old UDID-only folder
+    r = world.run("backup")
+    assert world.folders() == [label("Test iPhone")] and "renaming on Drive" in r
+    assert "Incremental" in r and world.clean(), "old UDID-only folder renamed, backup continued incrementally"
+    world.run("backup", FAKE_NAME="Alex’s iPhone")
+    assert world.folders() == [label("Alex’s iPhone")] and world.clean(), "phone renamed: folder renamed"
+    assert "Alex’s iPhone (iPhone 15 Pro)" in world.run("list"), "list shows the readable name"
+
+
+def test_matching_by_name(world):
+    world.run("backup", FAKE_NAME="Alex’s iPhone")
+    assert world.same_as_phone("alex"), "mount/unmount by part of the name (case-insensitive)"
+    r = world.run("verify", "15 pro")
+    assert "verification passed" in r and world.clean(), "verify by part of the name"
+    shutil.copytree(world.drive / label("Alex’s iPhone"),
+                    world.drive / label("Other iPhone", "OTHER000-0000000000000000"))
+    assert "matches several backups" in world.run("verify", "iphone"), "ambiguous name lists the matches"
+    assert "no backup on Drive matches" in world.run("verify", "nosuchphone"), "unknown name: clear error"
+    shutil.copytree(world.drive / label("Alex’s iPhone"), world.drive / f"Duplicate [{U}].sparsebundle")
+    r = world.run("backup")
+    assert "backup folders for" in r and world.clean(), "two folders for one iPhone: refused"
+
+
+# ------------------------------------------------------------------ progress
+@pytest.fixture
+def plain_finder_backup(world):
+    return make_backup(world.work / "finder" / U, "--files", "20", "--name", "Finder iPhone")
+
+
+def import_logs(world):
+    return "".join(p.read_text(errors="replace") for p in world.logs.glob("*-import-*.log"))
+
+
+def test_import_progress(world, plain_finder_backup):
+    r = world.run("import", str(plain_finder_backup), IDB_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="3")
+    assert "[3/5] copying" in r and "[5/5] uploading" in r and world.clean(), "numbered steps"
+    assert re.search(r"copying: .* of .* \([0-9]+%\)", r.out), "progress while copying"
+    assert "0 differences found" in r, "verification result reported"
+    assert "[4/5] verifying" in import_logs(world), "import writes a log file"
+
+
+def test_import_copy_differs(world, plain_finder_backup):
+    r = world.run("import", str(plain_finder_backup), FAKE_DITTO_CORRUPT="1")
+    assert "copy differs" in r and "Manifest.db" in r
+    assert world.folders() == [] and world.clean(), "nothing uploaded"
+
+
+def test_import_ctrl_c(world, plain_finder_backup):
+    r = world.interrupt("import", str(plain_finder_backup), after=4, IDB_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="6")
+    time.sleep(1)
+    assert r.rc == 130, r.out
+    left = subprocess.run(["pgrep", "-lf", f"{world.work}/"], capture_output=True, text=True).stdout
+    assert not left, f"processes left behind: {left}"
+    assert world.folders() == [] and world.clean(), "nothing left, Drive untouched"
+    assert "unfinished local copy deleted" in import_logs(world), "clean-up messages still reach the import log"
+
+
+def test_backup_steps(world):
+    r = world.run("backup", IDB_PROGRESS_SECS="1")
+    for i in range(1, 6):
+        assert f"[{i}/5]" in r
+    assert world.clean()

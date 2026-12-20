@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Fake idevice_id: one USB device ($FAKE_UDID), none on Wi-Fi."""
+import os
+import sys
+
+if sys.argv[1:2] == ["-l"]:
+    print(os.environ.get("FAKE_UDID", "FAKE0000-0000000000AABBCC"))

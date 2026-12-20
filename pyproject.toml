@@ -1,0 +1,27 @@
+# Development tooling only. The tool itself uses just the Python standard library and runs
+# straight from ./iphone-gdrive-backup, with nothing to install.
+[project]
+name = "iphone-gdrive-backup"
+version = "0.1.0"
+description = "Back up iPhones to Google Drive without keeping a copy on the Mac"
+requires-python = ">=3.9"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: runs the real tool against fake iPhone tools, real disk images and a local rclone remote"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+per-file-ignores = { "idb/checker.py" = ["E702"] }   # one-line report helpers

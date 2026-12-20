@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""ditto wrapper: FAKE_DITTO_SLEEP=N waits before copying (to test progress and Ctrl-C);
+FAKE_DITTO_CORRUPT=1 alters the copied Manifest.db (to test the copy verification)."""
+import os
+import subprocess
+import sys
+import time
+
+time.sleep(float(os.environ.get("FAKE_DITTO_SLEEP", "0")))
+rc = subprocess.run(["/usr/bin/ditto", *sys.argv[1:]]).returncode
+if rc:
+    sys.exit(rc)
+if os.environ.get("FAKE_DITTO_CORRUPT") == "1":
+    with open(os.path.join(sys.argv[-1], "Manifest.db"), "ab") as f:
+        f.write(b"x")
