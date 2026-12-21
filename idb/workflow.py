@@ -32,7 +32,7 @@ def plist_get(path: str, key: str):
 def finish_local(s: Settings, udid: str) -> None:
     """Delete the local copy unless asked to keep it."""
     if s.keep_local == "1" and os.path.isdir(paths.img_path(s, udid)):
-        log(f"keeping local image (IDB_KEEP_LOCAL=1): {paths.img_path(s, udid)}")
+        log(f"keeping local image (ISTASH_KEEP_LOCAL=1): {paths.img_path(s, udid)}")
     elif paths.remove_tree(paths.stage_dir(s, udid)):
         log("local copy deleted")
 
@@ -94,7 +94,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     job.discard = stage
     if remote.remote_has(remote.r_marker(s, udid)) and s.force != "1":
         die("the Drive copy is marked incomplete (an upload was interrupted on another Mac?). "
-            "Set IDB_FORCE=1 to use it anyway.")
+            "Set ISTASH_FORCE=1 to use it anyway.")
     rname = names.remote_label(name, model, udid)
     existing = remote.find_remote(s, udid)
     if existing and existing != rname:
@@ -137,7 +137,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
         log("[4/5] compacting and checking the image")
     if s.compact == "1":
         if not job.progress("compacting", image.compact, s, img):
-            die("compacting the image failed — local copy discarded, Drive untouched. Retry with IDB_COMPACT=0.")
+            die("compacting the image failed — local copy discarded, Drive untouched. Retry with ISTASH_COMPACT=0.")
     if s.check == "1":
         if not job.progress("checking the file system", image.fsck, s, img, f"{blog}.fsck", job):
             die(f"the image file system check failed — NOT uploaded; Google Drive keeps the previous backup. "
@@ -351,7 +351,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
     if existing:
         if s.force != "1":
             die(f"Google Drive already has a backup for this iPhone ('{existing}'); importing would REPLACE it. "
-                f"Set IDB_FORCE=1 to do that.")
+                f"Set ISTASH_FORCE=1 to do that.")
         if existing != rname:
             remote.rename_remote(s, existing, rname)
 

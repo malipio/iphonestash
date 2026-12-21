@@ -52,7 +52,7 @@ wheels = [
 ]
 
 [[package]]
-name = "iphone-gdrive-backup"
+name = "iphonestash"
 version = "0.1.0"
 source = { virtual = "." }
 

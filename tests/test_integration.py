@@ -78,19 +78,19 @@ def test_streamed_backup_uploads_only_changed_bands(world):
 
 def test_download_mode_still_works(world):
     world.run("backup")
-    r = world.run("backup", IDB_MODE="download")
+    r = world.run("backup", ISTASH_MODE="download")
     assert "downloading" in r and "compacting" in r and "streaming" not in r, r.out
     assert world.clean() and world.same_as_phone()
-    assert "IDB_MODE must be" in world.run("backup", IDB_MODE="fast")
+    assert "ISTASH_MODE must be" in world.run("backup", ISTASH_MODE="fast")
 
 
 def test_streamed_out_of_disk_space_stops_cleanly(world):
     world.run("backup")
     before = world.snap()
-    r = world.run("backup", IDB_STREAM_RESERVE="100000T")
-    assert r.rc != 0 and "IDB_STREAM_RESERVE" in r and world.snap() == before, "refused before starting"
-    # IDB_FORCE skips the check before the run, so the watcher stops it while the backup runs
-    r = world.run("backup", IDB_STREAM_RESERVE="100000T", IDB_FORCE="1", FAKE_SLEEP="6")
+    r = world.run("backup", ISTASH_STREAM_RESERVE="100000T")
+    assert r.rc != 0 and "ISTASH_STREAM_RESERVE" in r and world.snap() == before, "refused before starting"
+    # ISTASH_FORCE skips the check before the run, so the watcher stops it while the backup runs
+    r = world.run("backup", ISTASH_STREAM_RESERVE="100000T", ISTASH_FORCE="1", FAKE_SLEEP="6")
     assert r.rc != 0 and "out of disk space" in r, r.out
     assert world.snap() == before, "Drive unchanged"
     assert world.clean() and not world.leftover_processes(), "mount, rclone and cache gone"
@@ -270,7 +270,7 @@ def test_checker(world, checker_backups, case):
 
 def test_checker_progress(world):
     d = make_backup(world.work / "plain")
-    r = world.checker(d, "--sample", "all", IDB_PROGRESS_SECS="0")
+    r = world.checker(d, "--sample", "all", ISTASH_PROGRESS_SECS="0")
     assert re.search(r"read [0-9,]+ of [0-9,]+ files", r.out), r.out
 
 
@@ -311,7 +311,7 @@ def import_logs(world):
 
 
 def test_import_progress(world, plain_finder_backup):
-    r = world.run("import", str(plain_finder_backup), IDB_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="3")
+    r = world.run("import", str(plain_finder_backup), ISTASH_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="3")
     assert "[3/5] copying" in r and "[5/5] uploading" in r and world.clean(), "numbered steps"
     assert re.search(r"copying: .* of .* \([0-9]+%\)", r.out), "progress while copying"
     assert "0 differences found" in r, "verification result reported"
@@ -325,7 +325,7 @@ def test_import_copy_differs(world, plain_finder_backup):
 
 
 def test_import_ctrl_c(world, plain_finder_backup):
-    r = world.interrupt("import", str(plain_finder_backup), after=4, IDB_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="6")
+    r = world.interrupt("import", str(plain_finder_backup), after=4, ISTASH_PROGRESS_SECS="1", FAKE_DITTO_SLEEP="6")
     time.sleep(1)
     assert r.rc == 130, r.out
     left = subprocess.run(["pgrep", "-lf", f"{world.work}/"], capture_output=True, text=True).stdout
@@ -335,7 +335,7 @@ def test_import_ctrl_c(world, plain_finder_backup):
 
 
 def test_backup_steps(world):
-    r = world.run("backup", IDB_PROGRESS_SECS="1")
+    r = world.run("backup", ISTASH_PROGRESS_SECS="1")
     for i in range(1, 6):
         assert f"[{i}/5]" in r
     assert world.clean()

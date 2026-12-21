@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-# iphone-gdrive-backup — back up iPhones to Google Drive without keeping a copy on the Mac.
+# iphonestash — back up iPhones to Google Drive or another rclone remote, without keeping a copy on the Mac.
 # The code lives in the idb/ folder next to this file (standard library only, nothing to install).
 import os
 import sys

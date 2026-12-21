@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOL = ROOT / "iphone-gdrive-backup"
+TOOL = ROOT / "iphonestash"
 FAKE_BIN = ROOT / "tests" / "fake-bin"
 MAKE_BACKUP = ROOT / "tests" / "make_backup.py"
 U = "FAKE0000-0000000000AABBCC"
@@ -79,13 +79,13 @@ class World:
         self.stage.mkdir()
         (work / "rclone.conf").write_text("[testdrive]\ntype = local\n")
         env = {k: v for k, v in os.environ.items()
-               if not k.startswith(("IDB_", "FAKE_", "RCLONE_")) and k != "BACKUP_PASSWORD"}
+               if not k.startswith(("ISTASH_", "FAKE_", "RCLONE_")) and k != "BACKUP_PASSWORD"}
         env.update(
             PATH=f"{FAKE_BIN}{os.pathsep}{os.environ.get('PATH', '')}", REF=str(self.ref),
             REAL_RCLONE=real_rclone() or "rclone", RCLONE_CONFIG=str(work / "rclone.conf"),
-            IDB_CONFIG=str(work / "idb.conf"), IDB_REMOTE="testdrive", IDB_REMOTE_DIR=str(self.drive),
-            IDB_STAGING=str(self.stage), IDB_LOG_DIR=str(self.logs), IDB_PASSPHRASE="test-pass",
-            IDB_IMAGE_SIZE="2g", IDB_BAND_MB="8",
+            ISTASH_CONFIG=str(work / "idb.conf"), ISTASH_REMOTE="testdrive", ISTASH_REMOTE_DIR=str(self.drive),
+            ISTASH_STAGING=str(self.stage), ISTASH_LOG_DIR=str(self.logs), ISTASH_PASSPHRASE="test-pass",
+            ISTASH_IMAGE_SIZE="2g", ISTASH_BAND_MB="8",
         )
         self.env = env
         self._n = 0

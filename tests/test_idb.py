@@ -39,48 +39,57 @@ class Names(unittest.TestCase):
 
 class Config(unittest.TestCase):
     TEXT = """# comment
-IDB_REMOTE = mydrive   # trailing comment
-IDB_REMOTE_DIR="My Backups # not a comment"
-  IDB_STAGING='/Volumes/Ext/stage'
-IDB_PASSPHRASE=never
-IDB_BAND_MB=128
+ISTASH_REMOTE = mydrive   # trailing comment
+ISTASH_REMOTE_DIR="My Backups # not a comment"
+  ISTASH_STAGING='/Volumes/Ext/stage'
+ISTASH_PASSPHRASE=never
+ISTASH_BAND_MB=128
 not a setting
-IDB_KEEP_LOCAL=a#b
+ISTASH_KEEP_LOCAL=a#b
 """
 
     def test_parse(self):
         v = config.parse_config(self.TEXT)
-        self.assertEqual(v["IDB_REMOTE"], "mydrive")
-        self.assertEqual(v["IDB_REMOTE_DIR"], "My Backups # not a comment")
-        self.assertEqual(v["IDB_STAGING"], "/Volumes/Ext/stage")
-        self.assertEqual(v["IDB_KEEP_LOCAL"], "a#b")
-        self.assertNotIn("IDB_PASSPHRASE", v)
+        self.assertEqual(v["ISTASH_REMOTE"], "mydrive")
+        self.assertEqual(v["ISTASH_REMOTE_DIR"], "My Backups # not a comment")
+        self.assertEqual(v["ISTASH_STAGING"], "/Volumes/Ext/stage")
+        self.assertEqual(v["ISTASH_KEEP_LOCAL"], "a#b")
+        self.assertNotIn("ISTASH_PASSPHRASE", v)
 
     def test_env_wins_and_empty_means_default(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "config")
             with open(p, "w") as f:
                 f.write(self.TEXT)
-            env = {"IDB_CONFIG": p, "IDB_REMOTE": "envdrive", "IDB_STAGING": ""}
+            env = {"ISTASH_CONFIG": p, "ISTASH_REMOTE": "envdrive", "ISTASH_STAGING": ""}
             s = config.load(env)
             self.assertEqual(s.remote, "envdrive")
             self.assertTrue(s.staging.endswith("Library/Caches/iphone-gdrive-backup"))   # env "" wins, then default
             self.assertEqual(s.band_mb, 128)
             self.assertEqual(s.passphrase_env, "")
 
+    def test_legacy_state_names_unchanged(self):
+        # Existing Keychain items, config files, staging (locks, pending uploads) and logs use the old name.
+        s = config.load({"ISTASH_CONFIG": "/nonexistent/config"})
+        home = os.path.expanduser("~")
+        self.assertEqual((config.KC_SERVICE, config.KC_ACCOUNT), ("iphone-gdrive-backup", "image-passphrase"))
+        self.assertEqual(config.config_path({}), f"{home}/.config/iphone-gdrive-backup/config")
+        self.assertEqual(s.staging, f"{home}/Library/Caches/iphone-gdrive-backup")
+        self.assertEqual(s.log_dir, f"{home}/Library/Logs/iphone-gdrive-backup")
+
     def test_save_replaces_line(self):
         with tempfile.TemporaryDirectory() as d:
-            env = {"IDB_CONFIG": os.path.join(d, "sub", "config")}
-            config.save_config("IDB_REMOTE", "a", env)
-            config.save_config("IDB_BAND_MB", "8", env)
-            config.save_config("IDB_REMOTE", "b", env)
-            with open(env["IDB_CONFIG"]) as f:
-                self.assertEqual(f.read(), "IDB_BAND_MB=8\nIDB_REMOTE=b\n")
+            env = {"ISTASH_CONFIG": os.path.join(d, "sub", "config")}
+            config.save_config("ISTASH_REMOTE", "a", env)
+            config.save_config("ISTASH_BAND_MB", "8", env)
+            config.save_config("ISTASH_REMOTE", "b", env)
+            with open(env["ISTASH_CONFIG"]) as f:
+                self.assertEqual(f.read(), "ISTASH_BAND_MB=8\nISTASH_REMOTE=b\n")
 
 
 class Rclone(unittest.TestCase):
     def setUp(self):
-        self.s = config.load({"IDB_REMOTE": "r", "IDB_REMOTE_DIR": "d"})
+        self.s = config.load({"ISTASH_REMOTE": "r", "ISTASH_REMOTE_DIR": "d"})
 
     def test_listing_ok(self):
         with mock.patch.object(remote, "_rclone", return_value=(0, f"a [{U}].sparsebundle/\nother/\nx.incomplete\n")):
@@ -128,7 +137,7 @@ class Lock(unittest.TestCase):
 class Cleanup(unittest.TestCase):
     def test_failure_discards_unless_upload_pending(self):
         with tempfile.TemporaryDirectory() as d, mock.patch("idb.job.log"):
-            s = config.load({"IDB_STAGING": d})
+            s = config.load({"ISTASH_STAGING": d})
             for pending, survives in ((False, False), (True, True)):
                 stage = os.path.join(d, U)
                 os.makedirs(stage, exist_ok=True)
@@ -144,7 +153,7 @@ class Cleanup(unittest.TestCase):
 
     def test_success_keeps_stage(self):
         with tempfile.TemporaryDirectory() as d:
-            s = config.load({"IDB_STAGING": d})
+            s = config.load({"ISTASH_STAGING": d})
             stage = os.path.join(d, U)
             os.makedirs(stage)
             with job.Job(s) as j:
@@ -175,10 +184,10 @@ class Sizes(unittest.TestCase):
 
     def test_stream_settings(self):
         with tempfile.TemporaryDirectory() as d:
-            s = config.load({"IDB_CONFIG": f"{d}/none", "HOME": d})
+            s = config.load({"ISTASH_CONFIG": f"{d}/none", "HOME": d})
             self.assertEqual((s.mode, s.stream_limit, s.stream_reserve), ("stream", 32 * 1024 ** 3, 2 * 1024 ** 3))
             with mock.patch.object(log, "log"), self.assertRaises(Fatal):
-                config.load({"IDB_CONFIG": f"{d}/none", "IDB_STREAM_LIMIT": "big"})
+                config.load({"ISTASH_CONFIG": f"{d}/none", "ISTASH_STREAM_LIMIT": "big"})
 
 
 class StreamCache(unittest.TestCase):

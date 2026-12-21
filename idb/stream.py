@@ -252,13 +252,13 @@ class DiskGuard:
             used = _cache_bytes(self.cache)
             if used > self.s.stream_limit:
                 self._warned = True
-                log(f"WARNING: this backup already holds {human(used)} locally, over IDB_STREAM_LIMIT "
+                log(f"WARNING: this backup already holds {human(used)} locally, over ISTASH_STREAM_LIMIT "
                     f"({human(self.s.stream_limit)}); going on while there is free space")
 
     def fail_if_tripped(self) -> None:
         if self.tripped:
             die(f"out of disk space in {self.s.staging} — nothing was uploaded, Google Drive is unchanged. "
-                f"Free some space (or set IDB_STAGING to another disk) and run the backup again.")
+                f"Free some space (or set ISTASH_STAGING to another disk) and run the backup again.")
 
     def _run(self):
         while not self._stop.wait(self.every):
@@ -273,8 +273,8 @@ def check_space(s: Settings) -> None:
     log(f"local space: free {human(free)} (streamed: only changed bands are kept, "
         f"soft limit {human(s.stream_limit)})")
     if free < s.stream_reserve and s.force != "1":
-        die(f"less than {human(s.stream_reserve)} free in {s.staging} (IDB_STREAM_RESERVE) — "
-            f"free some space, or set IDB_STAGING=<other disk>")
+        die(f"less than {human(s.stream_reserve)} free in {s.staging} (ISTASH_STREAM_RESERVE) — "
+            f"free some space, or set ISTASH_STAGING=<other disk>")
     if free < s.stream_limit:
         log(f"WARNING: less than {human(s.stream_limit)} free — a large backup may stop for lack of space "
             f"(Google Drive stays unchanged if it does)")

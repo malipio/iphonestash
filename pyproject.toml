@@ -1,9 +1,9 @@
 # Development tooling only. The tool itself uses just the Python standard library and runs
-# straight from ./iphone-gdrive-backup, with nothing to install.
+# straight from ./iphonestash, with nothing to install.
 [project]
-name = "iphone-gdrive-backup"
+name = "iphonestash"
 version = "0.1.0"
-description = "Back up iPhones to Google Drive without keeping a copy on the Mac"
+description = "Back up iPhones to Google Drive or another rclone remote without keeping a copy on the Mac"
 requires-python = ">=3.9"
 dependencies = []
 

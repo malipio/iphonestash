@@ -9,7 +9,7 @@ import sys
 from .log import die
 
 # Secrets are never passed on to child processes.
-_SECRET_ENV = ("IDB_PASSPHRASE", "BACKUP_PASSWORD")
+_SECRET_ENV = ("ISTASH_PASSPHRASE", "BACKUP_PASSWORD")
 
 
 def child_env() -> dict:

@@ -31,7 +31,7 @@ Usage: {p} <command> [args]
   init [--remote NAME]  pick the rclone remote (saved in the config file), store the image passphrase
   devices            list connected iPhones (USB and Wi-Fi)
   backup [UDID...]   stream the image from Drive -> backup -> check -> upload changed bands
-                     (default: all connected; IDB_MODE=download downloads it whole first)
+                     (default: all connected; ISTASH_MODE=download downloads it whole first)
   list               list backups on Google Drive
   resume [NAME|UDID...]  finish interrupted uploads (default: all pending)
   import FOLDER [UDID]  move an existing Finder backup folder to Drive (next backup continues it)
@@ -47,13 +47,14 @@ that name, e.g. "Alex" or "15 Pro".
 
 For encrypted backups, verify/check ask for the iPhone backup password (or set BACKUP_PASSWORD).
 
-Settings (environment variables, or IDB_*=value lines in {s.config_file}):
-  IDB_REMOTE={s.remote} IDB_REMOTE_DIR={s.remote_dir}
-  IDB_STAGING={s.staging}
-  IDB_MODE={s.mode} IDB_STREAM_LIMIT={size_text(s.stream_limit)} IDB_STREAM_RESERVE={size_text(s.stream_reserve)}
-  IDB_KEEP_LOCAL={s.keep_local} IDB_COMPACT={s.compact} IDB_FORCE={s.force}
-  IDB_IMAGE_SIZE={s.image_size} IDB_BAND_MB={s.band_mb}
-  IDB_CHECK={s.check} IDB_VERIFY_SAMPLE={s.sample} IDB_PROGRESS_SECS={s.progress_secs}
+Settings (environment variables, or ISTASH_*=value lines in {s.config_file}):
+  ISTASH_REMOTE={s.remote} ISTASH_REMOTE_DIR={s.remote_dir}
+  ISTASH_STAGING={s.staging}
+  ISTASH_MODE={s.mode}
+  ISTASH_STREAM_LIMIT={size_text(s.stream_limit)} ISTASH_STREAM_RESERVE={size_text(s.stream_reserve)}
+  ISTASH_KEEP_LOCAL={s.keep_local} ISTASH_COMPACT={s.compact} ISTASH_FORCE={s.force}
+  ISTASH_IMAGE_SIZE={s.image_size} ISTASH_BAND_MB={s.band_mb}
+  ISTASH_CHECK={s.check} ISTASH_VERIFY_SAMPLE={s.sample} ISTASH_PROGRESS_SECS={s.progress_secs}
   Any rclone flag can be set as RCLONE_<FLAG>, e.g. RCLONE_BWLIMIT=10M
 """
 
@@ -116,8 +117,8 @@ def choose_remote(s: Settings, want: str) -> None:
     if kind != "drive":
         log(f"note: '{s.remote}:' is not a Google Drive remote ({kind}) — that works, but it was built and "
             f"tested for Google Drive")
-    path = config.save_config("IDB_REMOTE", s.remote)
-    log(f"saved IDB_REMOTE={s.remote} in {path}")
+    path = config.save_config("ISTASH_REMOTE", s.remote)
+    log(f"saved ISTASH_REMOTE={s.remote} in {path}")
 
 
 def cmd_init(s: Settings, args) -> int:

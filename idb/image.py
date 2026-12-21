@@ -14,7 +14,7 @@ _PASS = ""
 
 
 def load_pass(s: Settings) -> str:
-    """Image passphrase: IDB_PASSPHRASE, else the Keychain (loaded once)."""
+    """Image passphrase: ISTASH_PASSPHRASE, else the Keychain (loaded once)."""
     global _PASS
     if _PASS:
         return _PASS

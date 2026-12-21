@@ -10,7 +10,7 @@ from .config import Settings
 
 _MOUNT_LINE = re.compile(r" on (.+) \([^()]*\)$")
 
-PROG = "iphone-gdrive-backup"       # replaced by the launcher's name at startup
+PROG = "iphonestash"                # replaced by the launcher's name at startup
 
 
 def stage_dir(s: Settings, udid: str) -> str:

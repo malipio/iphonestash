@@ -61,17 +61,17 @@ class Report:
 
 
 R = Report()
-PROGRESS_SECS = None   # set by run_check(); None = read IDB_PROGRESS_SECS
+PROGRESS_SECS = None   # set by run_check(); None = read ISTASH_PROGRESS_SECS
 
 
 class Progress:
-    """Prints "  ...   <verb> n of total files (p%)" at most every IDB_PROGRESS_SECS seconds."""
+    """Prints "  ...   <verb> n of total files (p%)" at most every ISTASH_PROGRESS_SECS seconds."""
 
     def __init__(self, total, verb):
         self.total, self.verb = total, verb
         try:
             self.every = float(PROGRESS_SECS if PROGRESS_SECS is not None
-                               else os.environ.get("IDB_PROGRESS_SECS", "10"))
+                               else os.environ.get("ISTASH_PROGRESS_SECS", "10"))
         except ValueError:
             self.every = 10.0
         self.last = time.monotonic()

@@ -79,5 +79,5 @@ def check_space(s: Settings, udid: str, download_bytes: int) -> None:
     free = free_bytes(s.staging)
     log(f"local space: need up to ~{human(want)}, free {human(free)}")
     if free < want and s.force != "1":
-        die(f"not enough free space in {s.staging} (set IDB_FORCE=1 to try anyway, or "
-            f"IDB_STAGING=<external disk>)")
+        die(f"not enough free space in {s.staging} (set ISTASH_FORCE=1 to try anyway, or "
+            f"ISTASH_STAGING=<external disk>)")
