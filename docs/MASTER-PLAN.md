@@ -1,6 +1,11 @@
 # Master plan
 
-Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and the order of work.
+Index of all specs for `iphonestash`, the decisions taken so far, and the order of work.
+
+User documentation: the [README](../README.md) is the front page; the reference is in
+[usage](usage.md), [configuration](configuration.md), [verifying](verifying.md),
+[restore and import](restore-and-import.md), [disk and quota](disk-and-quota.md),
+[troubleshooting](troubleshooting.md), [how it works](how-it-works.md) and [development](development.md).
 
 ## Specs
 | Spec | Status | Depends on | Summary |
@@ -29,6 +34,8 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify big iPhone` refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
 | 2026-12-20 | **Streamed `mount` and a `restore` command**, after streamed verify | Browsing or restoring shouldn't need a 117 GB download; writes go to a shadow file that's thrown away |
 | 2026-12-20 | **Python tooling for development**: uv, pytest, ruff (`pyproject.toml`, dev dependencies only); the bash test runner and fake tools rewritten in Python | No shell scripts left; the tool itself stays standard-library only |
+| 2026-12-21 | **Tool renamed to `iphonestash`**, settings prefix `IDB_*` → `ISTASH_*` (no fallback); Keychain item, config path, staging and logs keep the old name (`config.LEGACY_ID`) | No longer Drive-only; short; free on PyPI, Homebrew, npm, GitHub and as a .com. Nobody else uses the tool yet, so no compatibility shim |
+| 2026-12-21 | **README rewritten as a short front page**; the reference moved to `docs/` pages | The README is the repository's GitHub page |
 
 ## Milestones
 | # | Milestone | Spec | Done when |
@@ -37,7 +44,7 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | 1a | Streamed `verify` | streamed-verify | tests pass; `verify big iPhone` with the backup password passes on this Mac |
 | 1b | Streamed `mount` | streamed-mount | M1–M2 answered; tests pass |
 | 1c | `restore` command | restore | R1–R3 answered with a test restore to a spare iPhone; tests pass |
-| 2 | Choose the tool name | n/a | Name decided; the config path and Keychain item stay the same (or are migrated) |
+| 2 | ~~Choose the tool name~~ **done 2026-12-21**: `iphonestash` | n/a | Name decided; the config path and Keychain item stay the same (or are migrated) |
 | 3 | ~~Retire the `.sh`~~ **done 2026-12-20** | python-port §7 | `.sh` and `backup_check.py` deleted; tests ported to pytest |
 | 4 | Multi-remote spike | multi-remote §13 | R1–R6 answered on the real NAS |
 | 5 | Remote switch + target marker | multi-remote §5–6a | `remotes` tests pass; existing tests unchanged |
@@ -51,7 +58,6 @@ Milestone 2 comes before 5 because the multi-remote work rewrites about 40 user-
 was done first, so there is no `.sh` left to ignore `--remote`/`ISTASH_REMOTES`.)
 
 ## Open decisions
-- **Tool name**: no longer Drive-only (multi-remote §15).
 - **`remove NAME@remote`**: a command to delete old copies (multi-remote §15).
 - **Ship order of the target marker and the band list** (multi-remote §15; proposed: marker
   together with the switch, band list right after).

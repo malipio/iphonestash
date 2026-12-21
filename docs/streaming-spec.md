@@ -1,4 +1,4 @@
-# Streamed backups (`IDB_MODE=stream`)
+# Streamed backups (`ISTASH_MODE=stream`)
 
 **Status:** implemented (2026-12-20) · **Component:** `idb/stream.py`, `workflow.backup_device` · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
 
@@ -36,12 +36,12 @@ a few GB.
    is finished by `backup`/`resume`. `--checksum` skips the bands that already arrived.
 
 New iPhones (no image on Drive yet) still get a local image that is uploaded whole.
-`IDB_MODE=download` keeps the old way (download, back up, compact, upload). Use it now and then to
+`ISTASH_MODE=download` keeps the old way (download, back up, compact, upload). Use it now and then to
 compact the image, because a streamed run never compacts.
 
 ## 4. Disk space
-- Before the run: at least the reserve must be free (`IDB_STREAM_RESERVE`, default 2G), otherwise
-  the run refuses (`IDB_FORCE=1` skips this). Under the soft limit (`IDB_STREAM_LIMIT`, default 32G)
+- Before the run: at least the reserve must be free (`ISTASH_STREAM_RESERVE`, default 2G), otherwise
+  the run refuses (`ISTASH_FORCE=1` skips this). Under the soft limit (`ISTASH_STREAM_LIMIT`, default 32G)
   free, it warns that a large backup may stop.
 - During the run a watcher checks free space every 2 seconds:
   - cache above the soft limit: one warning, the run goes on;

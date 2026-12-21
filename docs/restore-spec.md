@@ -31,7 +31,7 @@ backup works.
    `BACKUP_PASSWORD`).
 5. Detach, stop rclone, delete cache and shadow. Report duration and the amount read from Drive.
 
-`IDB_MODE=download` restores from a downloaded local image instead (needs the disk).
+`ISTASH_MODE=download` restores from a downloaded local image instead (needs the disk).
 
 ## 4. Failures
 | Failure | iPhone | Drive | This Mac |
@@ -45,7 +45,7 @@ backup works.
 | # | Question | How | If not |
 |---|---|---|---|
 | R1 | Does `idevicebackup2 restore` write into the backup folder? | restore to a spare iPhone; look at the shadow file | if not, `-readonly` without a shadow would do |
-| R2 | Restore speed over the stream vs from a local image (`--buffer-size`, `--vfs-read-ahead`) | same restore, both ways | tune flags; `IDB_MODE=download` stays the fallback |
+| R2 | Restore speed over the stream vs from a local image (`--buffer-size`, `--vfs-read-ahead`) | same restore, both ways | tune flags; `ISTASH_MODE=download` stays the fallback |
 | R3 | Does the restored iPhone come up with the data (apps, photos, messages) and ask for the right passwords? | check the spare iPhone after the restore | investigate before shipping |
 
 The test restore needs a spare iPhone that can be wiped. A newer iOS backup can't be restored to an

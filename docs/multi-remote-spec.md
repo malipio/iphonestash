@@ -1,9 +1,9 @@
 # Several remotes: choose where a backup goes, list backups from all remotes
 
-**Status:** proposed · **Component:** `iphone-gdrive-backup` (Python version, `idb/`) · **Depends on:** rclone ≥ 1.60 (`smb` backend), [python-port-spec.md](python-port-spec.md)
+**Status:** proposed · **Component:** `iphonestash` (Python version, `idb/`) · **Depends on:** rclone ≥ 1.60 (`smb` backend), [python-port-spec.md](python-port-spec.md)
 
 ## 1. Problem
-All backups go to one hard-wired rclone remote (`IDB_REMOTE`, `IDB_REMOTE_DIR`), which in practice
+All backups go to one hard-wired rclone remote (`ISTASH_REMOTE`, `ISTASH_REMOTE_DIR`), which in practice
 is Google Drive. Wanted:
 - back up some or all iPhones to a **local NAS share (SMB or NFS)**: faster, no Drive quota;
 - keep seeing, verifying and restoring the **older backups that stay on Google Drive**;
@@ -55,18 +55,18 @@ than an error. Deferred (§12). The band list (§7) is the safety net it needs.
 ## 5. User experience
 ```
 # ~/.config/iphone-gdrive-backup/config
-IDB_REMOTE=nas                              # default remote for new backups
-IDB_REMOTES="gdrive nas:Backups/iPhone"     # where to look; entry = remote or remote:path
+ISTASH_REMOTE=nas                              # default remote for new backups
+ISTASH_REMOTES="gdrive nas:Backups/iPhone"     # where to look; entry = remote or remote:path
 ```
 ```
-$ ./iphone-gdrive-backup list
+$ iphonestash list
 BACKUP                           REMOTE                SIZE  LAST UPLOAD          STATUS  UDID
 iPhone Alex (iPhone 15 Pro)    nas:Backups/iPhone  112.4 GB  2026-12-20 21:04:11  ok *    00008130-0001…
 iPhone Alex (iPhone 15 Pro)    gdrive:iPhoneBackups 110.9 GB 2026-12-18 14:31:02  ok      00008130-0001…
 iPhone Jan (iPhone 13)           gdrive:iPhoneBackups  61.0 GB 2026-12-17 09:12:40  ok *    00008110-0002…
 (* = newest copy of that iPhone)
 
-$ ./iphone-gdrive-backup backup --remote nas
+$ iphonestash backup --remote nas
 21:00:02  === iPhone Jan (iPhone 13, iOS 26.6.2) 00008110-0002…
 21:00:03  [1/5] getting the image
 21:00:03  no backup on nas:Backups/iPhone yet — starting from the newest copy, on gdrive:iPhoneBackups
@@ -74,25 +74,25 @@ $ ./iphone-gdrive-backup backup --remote nas
 …
 21:31:40  === iPhone Jan: done — on nas:Backups/iPhone as 'iPhone Jan (iPhone 13) [00008110-0002…].sparsebundle'
 
-$ ./iphone-gdrive-backup mount alex@gdrive     # a specific copy; without @… the newest one
+$ iphonestash mount alex@gdrive     # a specific copy; without @… the newest one
 ```
 
 | Command | Change |
 |---|---|
-| `backup [--remote NAME] [UDID…]` | Backs up to NAME (default `IDB_REMOTE`). If NAME has no copy of the phone, it starts from the newest copy on another remote. |
+| `backup [--remote NAME] [UDID…]` | Backs up to NAME (default `ISTASH_REMOTE`). If NAME has no copy of the phone, it starts from the newest copy on another remote. |
 | `import [--remote NAME] FOLDER [UDID]` | Imports to NAME. The "would REPLACE" check applies to NAME only. |
-| `list` | One row per copy on every remote in `IDB_REMOTES`; REMOTE column; newest copy marked. |
+| `list` | One row per copy on every remote in `ISTASH_REMOTES`; REMOTE column; newest copy marked. |
 | `mount`, `verify`, `unmount` | `NAME` = newest copy; `NAME@remote` = that copy. `verify` without names checks every copy. |
 | `resume` | Uploads to the remote recorded in the local stage. |
-| `init --remote NAME` | As today, makes NAME the default (`IDB_REMOTE`), and also adds it to `IDB_REMOTES`. |
-| `init --add-remote NAME[:path]` | New: adds a remote to `IDB_REMOTES` without changing the default. |
+| `init --remote NAME` | As today, makes NAME the default (`ISTASH_REMOTE`), and also adds it to `ISTASH_REMOTES`. |
+| `init --add-remote NAME[:path]` | New: adds a remote to `ISTASH_REMOTES` without changing the default. |
 
 ## 6. Architecture
 
 ### 6.1 Remote locations
-- `Location(remote, dir)` with a label `remote:dir`. `IDB_REMOTES` entries are `remote` (dir =
-  `IDB_REMOTE_DIR`) or `remote:path`. When `IDB_REMOTES` is unset, it is just `IDB_REMOTE`, i.e.
-  today's behaviour. `IDB_REMOTE` is added to the list if missing.
+- `Location(remote, dir)` with a label `remote:dir`. `ISTASH_REMOTES` entries are `remote` (dir =
+  `ISTASH_REMOTE_DIR`) or `remote:path`. When `ISTASH_REMOTES` is unset, it is just `ISTASH_REMOTE`, i.e.
+  today's behaviour. `ISTASH_REMOTE` is added to the list if missing.
 - Only the listed remotes are probed, never every rclone remote, so unrelated or slow remotes
   (work buckets, etc.) are left alone.
 - The functions in `idb/remote.py` take a `Location` instead of reading `s.remote`/`s.remote_dir`:
@@ -115,7 +115,7 @@ $ ./iphone-gdrive-backup mount alex@gdrive     # a specific copy; without @… t
   and the log says which copy was used.
 
 ### 6.3 Backup to a chosen remote
-1. Target = `--remote` or `IDB_REMOTE`. It must be reachable (and, with §6a, initialised).
+1. Target = `--remote` or `ISTASH_REMOTE`. It must be reachable (and, with §6a, initialised).
 2. If the target holds a copy: as today (rename if the phone was renamed, then download).
 3. Otherwise, if another remote holds a copy: download the newest one as the starting point, then
    continue as for a new image (folder name on the target = current label). Without any copy:
@@ -155,8 +155,8 @@ spanning.
 **SMB (recommended: rclone's own `smb` backend):**
 ```
 rclone config create nas smb host=nas.local user=me pass=$(rclone obscure 'secret')
-./iphone-gdrive-backup init --add-remote nas:Backups/iPhone   # searched from now on (+ marker, §6a)
-./iphone-gdrive-backup backup --remote nas                      # or: init --remote nas to make it the default
+iphonestash init --add-remote nas:Backups/iPhone   # searched from now on (+ marker, §6a)
+iphonestash backup --remote nas                      # or: init --remote nas to make it the default
 ```
 It needs no Finder mount, reconnects by itself and works in scheduled runs. No checksums (§2):
 enable the band list (§7) and run `verify` now and then.
@@ -173,14 +173,14 @@ like an empty backup folder.
 ## 9. Settings
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDB_REMOTE` | `gdrive` | Default remote for `backup`/`import` (unchanged) |
-| `IDB_REMOTE_DIR` | `iPhoneBackups` | Folder on remotes listed without a path (unchanged) |
-| `IDB_REMOTES` | `$IDB_REMOTE` | Remotes searched by `list`, `mount`, `verify` and name lookup; entries `remote` or `remote:path` |
-| `IDB_BAND_LIST` | `1` | §7 on/off (if shipped) |
+| `ISTASH_REMOTE` | `gdrive` | Default remote for `backup`/`import` (unchanged) |
+| `ISTASH_REMOTE_DIR` | `iPhoneBackups` | Folder on remotes listed without a path (unchanged) |
+| `ISTASH_REMOTES` | `$ISTASH_REMOTE` | Remotes searched by `list`, `mount`, `verify` and name lookup; entries `remote` or `remote:path` |
+| `ISTASH_BAND_LIST` | `1` | §7 on/off (if shipped) |
 
 ## 10. Behaviour details
-- **init --remote NAME**: as today (saves `IDB_REMOTE=NAME`), and NAME is added to `IDB_REMOTES`.
-  **init --add-remote NAME[:path]**: only adds to `IDB_REMOTES`. With §6a, both create the marker
+- **init --remote NAME**: as today (saves `ISTASH_REMOTE=NAME`), and NAME is added to `ISTASH_REMOTES`.
+  **init --add-remote NAME[:path]**: only adds to `ISTASH_REMOTES`. With §6a, both create the marker
   (asking before creating a missing folder).
 - **list**: for each location: listing, size, last upload, status (`ok`, `INCOMPLETE upload`,
   `upload pending here`). Newest copy per UDID marked `*`. An unreachable location is listed as
@@ -190,7 +190,7 @@ like an empty backup folder.
 - **import --remote NAME**: the "already has a backup … would REPLACE it" check looks only at NAME.
   Copies on other remotes are unaffected and are mentioned in the log.
 - **resume**: reads `remote` and `remote-name` from the stage. Stages written by older versions
-  (no `remote` file) resume to `IDB_REMOTE`, as today.
+  (no `remote` file) resume to `ISTASH_REMOTE`, as today.
 - **mount / verify**: `NAME` → newest copy (the log says which), `NAME@remote` → that copy.
   `verify` with no arguments verifies every copy on every remote.
 
@@ -208,7 +208,7 @@ Recipe, once §7 is in place:
 ```
 rclone config create span union upstreams="nas1:iphone nas2:iphone" \
   create_policy=mfs action_policy=epall search_policy=ff
-./iphone-gdrive-backup backup --remote span
+iphonestash backup --remote span
 ```
 - `mfs` puts each new band on the share with the most free space. `epall` updates a band wherever
   it already is.
@@ -224,7 +224,7 @@ rclone config create span union upstreams="nas1:iphone nas2:iphone" \
 | R3 | Does hdiutil care about `<UDID>.bands.json` next to the bundle? | It's outside the bundle, so expected not | n/a |
 | R4 | Hashing speed for 100+ GB, and do changed-only hashes stay small? | time a real image | hash in `verify` only, keep size checks after download |
 | R5 | Do `.incomplete` marker and modtimes behave on SMB (touch/deletefile, 1 ms precision)? | `rclone touch` / `deletefile` / `lsf --format t` on the NAS | adjust marker handling |
-| R6 | Is SMB throughput acceptable for the download/upload model (e.g. 100 GB on 1 GbE ≈ 15 min each way)? | real backup to the NAS | consider `IDB_KEEP_LOCAL=1` for NAS users |
+| R6 | Is SMB throughput acceptable for the download/upload model (e.g. 100 GB on 1 GbE ≈ 15 min each way)? | real backup to the NAS | consider `ISTASH_KEEP_LOCAL=1` for NAS users |
 
 ## 14. Testing
 Automated, new `remotes` integration tests in `tests/test_integration.py` (two rclone `local`
@@ -243,14 +243,14 @@ Optional parts:
 - a band deleted on the remote → download fails (§7);
 - one byte flipped in a band → `verify` fails on sha256 (§7).
 
-Unit tests: `IDB_REMOTES` parsing; newest selection; `NAME@remote` resolution; band list diff.
+Unit tests: `ISTASH_REMOTES` parsing; newest selection; `NAME@remote` resolution; band list diff.
 Manual: one real backup to an rclone `smb` remote on the NAS, seeded from the Drive copy, then
 `verify alex@nas` with `BACKUP_PASSWORD` set.
 
 ## 15. Open questions
-- Tool name: the tool is no longer Drive-only. Decide before rewriting the messages. The config
-  path and Keychain item stay the same either way.
+- ~~Tool name~~: decided on 2026-12-21, `iphonestash` (see MASTER-PLAN). The config path and Keychain
+  item keep the old name.
 - A `remove NAME@remote` command to delete an old copy, refusing the only or newest copy without
-  `IDB_FORCE=1`?
+  `ISTASH_FORCE=1`?
 - Ship §6a and §7 together with the switch, or later? (Proposed: §6a with the switch, because NFS
   is unsafe without it; §7 right after.)

@@ -14,7 +14,7 @@ restore from it, and needs that much disk.
 - G3. The mount looks writable (Finder, Spotlight, a restore may write), but every change is thrown
   away at `unmount`.
 
-## 3. How it works (`IDB_MODE=stream`, the default)
+## 3. How it works (`ISTASH_MODE=stream`, the default)
 1. Same refusals as today (lock, pending upload). Already mounted: print where, exit 0.
 2. Read-only `Stream` (as in verify) and `hdiutil attach -readonly -shadow <stage>/mount.shadow` at
    the usual mount point. The shadow file takes any writes; it's deleted at `unmount`. The message
@@ -26,7 +26,7 @@ restore from it, and needs that much disk.
 The `mount` message keeps the manual `idevicebackup2` and Finder instructions, and points to
 `restore` once that exists.
 
-`IDB_MODE=download` keeps today's mount (full download, read-write local image).
+`ISTASH_MODE=download` keeps today's mount (full download, read-write local image).
 
 ## 4. Locks and stale clean-up
 `Job.take_lock()` calls `stop_stale()` today, which would tear down a deliberate mount. With
@@ -36,7 +36,7 @@ they do for a download mount today. With rclone dead (reboot, crash), the mount 
 cleared as now. `list` shows "mounted (streamed)".
 
 ## 5. Disk space
-The cache is capped at `IDB_STREAM_LIMIT` and kept above `IDB_STREAM_RESERVE`
+The cache is capped at `ISTASH_STREAM_LIMIT` and kept above `ISTASH_STREAM_RESERVE`
 (`--vfs-cache-min-free-space`); data that was only read is evicted as needed. The shadow file grows
 only with writes. No `DiskGuard`: no process of ours runs while the mount sits there, so rclone's
 own limits do the job.
@@ -56,4 +56,4 @@ own limits do the job.
 ## 8. Tests
 - Integration: streamed `mount` → files readable, a write lands in the shadow and Drive is
   unchanged → `unmount` leaves nothing; `backup` and `verify` refuse while mounted; a killed rclone
-  is cleared by the next command; `IDB_MODE=download` mount unchanged.
+  is cleared by the next command; `ISTASH_MODE=download` mount unchanged.

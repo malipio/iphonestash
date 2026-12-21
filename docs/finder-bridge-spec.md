@@ -1,9 +1,9 @@
 # Finder bridge for Google Drive backups
 
-**Status:** proposed, needs re-basing (written against the retired `.sh`; see [MASTER-PLAN.md](MASTER-PLAN.md)) · **Component:** `iphone-gdrive-backup` (`idb/`) · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
+**Status:** proposed, needs re-basing (written against the retired `.sh`; see [MASTER-PLAN.md](MASTER-PLAN.md)) · **Component:** `iphonestash` (`idb/`) · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
 
 ## 1. Problem
-Backups made by `iphone-gdrive-backup` live only on Google Drive, inside encrypted sparse-bundle
+Backups made by `iphonestash` live only on Google Drive, inside encrypted sparse-bundle
 images. Finder (iPhone → *Manage Backups…* / *Restore Backup…*) only lists backups that exist as
 folders in `~/Library/Application Support/MobileSync/Backup/`, so Drive backups are invisible to it.
 Today the only way to restore with Finder is `mount` (downloads the whole image) plus a manual copy
@@ -24,18 +24,18 @@ into MobileSync.
 
 ## 4. User experience
 ```
-$ ./iphone-gdrive-backup finder-link alex
+$ iphonestash finder-link alex
 15:10:02  starting the Google Drive stream mount (read-only)
 15:10:04  opening 'iPhone Alex (iPhone 15 Pro)' — 3.1 MB fetched
 15:10:05  linked: Finder now lists it as an archived backup from 18 Dec 2026 14:31
           Finder → iPhone → Manage Backups… / Restore Backup…
-          Remove with: ./iphone-gdrive-backup finder-unlink
+          Remove with: iphonestash finder-unlink
 
-$ ./iphone-gdrive-backup finder-status
+$ iphonestash finder-status
 LINKED BACKUP                      LAST BACKUP        CACHE    STREAM
 iPhone Alex (iPhone 15 Pro)      2026-12-18 14:31   212 MB   running (pid 4242)
 
-$ ./iphone-gdrive-backup finder-unlink
+$ iphonestash finder-unlink
 15:40:11  unlinked 'iPhone Alex (iPhone 15 Pro)', stream mount stopped, cache deleted
 ```
 
@@ -67,7 +67,7 @@ $STAGING/<UDID>/finder/<UDID>/{Info.plist, Manifest.db, 00…ff/}
 ```
 rclone nfsmount "$REMOTE:$REMOTE_DIR" "$STAGING/stream" \
   --read-only --vfs-cache-mode full \
-  --vfs-cache-dir "$STAGING/stream-cache" --vfs-cache-max-size "$IDB_STREAM_CACHE" \
+  --vfs-cache-dir "$STAGING/stream-cache" --vfs-cache-max-size "$ISTASH_STREAM_CACHE" \
   --dir-cache-time 1m --daemon --log-file "$LOG_DIR/stream.log"
 ```
 PID stored in `$STAGING/stream.pid`. Stopped with `umount` on the mount point, then SIGTERM.
@@ -84,8 +84,8 @@ PID stored in `$STAGING/stream.pid`. Stopped with `umount` on the mount point, t
 ### 5.3 Settings
 | Variable | Default | Meaning |
 |---|---|---|
-| `IDB_STREAM_CACHE` | `10G` | Max size of the stream cache (a restore streams through it) |
-| `IDB_MOBILESYNC` | `~/Library/Application Support/MobileSync/Backup` | Where links are created (tests use a temp dir) |
+| `ISTASH_STREAM_CACHE` | `10G` | Max size of the stream cache (a restore streams through it) |
+| `ISTASH_MOBILESYNC` | `~/Library/Application Support/MobileSync/Backup` | Where links are created (tests use a temp dir) |
 
 ## 6. Behaviour details
 - **finder-link**
@@ -126,7 +126,7 @@ PID stored in `$STAGING/stream.pid`. Stopped with `umount` on the mount point, t
 | R5 | Does a Finder restore work from a read-only backup folder? | test restore to a spare device, or watch for write errors | allow an opt-in writable overlay (changes discarded) |
 
 ## 9. Testing
-Automated (`finder` integration tests in `tests/test_integration.py`, local rclone remote, `IDB_MOBILESYNC` = temp dir):
+Automated (`finder` integration tests in `tests/test_integration.py`, local rclone remote, `ISTASH_MOBILESYNC` = temp dir):
 - link creates `<UDID>-<date>` → `Info.plist` and `Manifest.db` match the reference backup;
 - stream cache after linking is much smaller than the image;
 - the linked backup is read-only (write attempt fails);
