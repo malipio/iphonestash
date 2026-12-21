@@ -2,7 +2,7 @@
 
 Reads fetch only what is needed; writes stay in rclone's local cache (it never uploads on its own:
 the write-back delay is years). After the run rclone is stopped, the changed ("dirty") files are
-moved out of the cache, and the normal upload sends only those. See docs/streaming-spec.md.
+moved out of the cache, and the normal upload sends only those. See docs/design/streaming-spec.md.
 """
 from __future__ import annotations
 

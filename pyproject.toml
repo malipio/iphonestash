@@ -5,6 +5,7 @@ name = "iphonestash"
 version = "0.1.0"
 description = "Back up iPhones to Google Drive or another rclone remote without keeping a copy on the Mac"
 requires-python = ">=3.9"
+license = "MIT"
 dependencies = []
 
 [dependency-groups]

@@ -1,5 +1,8 @@
 # iphonestash
 
+[![CI](https://github.com/malipio/iphonestash/actions/workflows/ci.yml/badge.svg)](https://github.com/malipio/iphonestash/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Back up your iPhones to the cloud or a NAS as encrypted disk images, with no copy kept on your Mac.**
 
 ```
@@ -27,7 +30,7 @@ local copy or corrupt it. iphonestash keeps each iPhone's backup in an encrypted
 - **Several iPhones:** every connected iPhone, over USB or Wi-Fi, one after another. Each one is
   named on the remote after the phone and its model, e.g. `iPhone (iPhone 15 Pro) [<UDID>]`.
 - **Any rclone remote:** Google Drive today; NAS shares (SMB/NFS) are
-  [planned](docs/multi-remote-spec.md).
+  [planned](docs/design/multi-remote-spec.md).
 
 ## Benefits
 
@@ -70,7 +73,7 @@ system checks pass, the changed bands are uploaded and the local data is deleted
 1. Install the tools and put iphonestash on your `PATH`:
    ```
    brew install rclone libimobiledevice
-   git clone <this repository> ~/iphonestash
+   git clone https://github.com/malipio/iphonestash.git ~/iphonestash
    ln -s ~/iphonestash/iphonestash "$(brew --prefix)/bin/iphonestash"
    ```
 2. Create an rclone remote, e.g. Google Drive: `rclone config` → `n` → type `drive`.
@@ -110,4 +113,9 @@ Every command, option and setting is described in the [usage guide](docs/usage.m
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md)
 - [Development and tests](docs/development.md)
-- [Status and roadmap](docs/MASTER-PLAN.md)
+- [Status and roadmap](docs/design/MASTER-PLAN.md)
+
+## License and disclaimer
+
+MIT, see [LICENSE](LICENSE). iphonestash comes with no warranty: test a restore before you rely on
+your backups. It isn't affiliated with or endorsed by Apple or Google.

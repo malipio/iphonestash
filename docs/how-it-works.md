@@ -37,7 +37,7 @@ For each connected iPhone:
    - **Stream** the phone's image from Drive (the default, `ISTASH_MODE=stream`): rclone mounts the
      image's folder (`rclone nfsmount`), reads fetch only what is needed, and every change stays
      in a private local cache. rclone never uploads on its own. See
-     [the streaming spec](streaming-spec.md).
+     [the streaming spec](design/streaming-spec.md).
    - Or, with `ISTASH_MODE=download`, download the whole image first (the old way).
    - On the first run, create a new encrypted image locally instead.
    - If the phone has been renamed, rename its folder on Drive first (see [Backup names](configuration.md#backup-names-on-the-remote)).

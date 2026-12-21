@@ -4,9 +4,9 @@
 **Depends on:** [streaming-spec.md](streaming-spec.md) (implemented)
 
 ## 1. Problem
-`verify` downloads the whole image first. On 2026-12-20 `verify big iPhone` refused to start: it needed
+`verify` downloads the whole image first. On 2026-12-20 `verify` of the big iPhone refused to start: it needed
 up to ~139.9 GB and only 129.4 GB was free. Backups no longer need that much disk (streaming),
-so verifying them shouldn't either. Milestone 1 can't finish until big iPhone is verified.
+so verifying them shouldn't either. Milestone 1 can't finish until the big iPhone is verified.
 
 ## 2. Goals
 - G1. `verify` proves what it proves today: every band on Drive matches the MD5 Drive recorded at
@@ -89,5 +89,5 @@ A failed verify never changes anything, so there is nothing to resume: run it ag
 - Unit: comparing the two MD5 lists (missing, extra, different band).
 
 ## 10. Then
-- Real run: `verify big iPhone` with the backup password (the user runs it). Closes milestone 1.
+- Real run: `verify` of the big iPhone with the backup password (the user runs it). Closes milestone 1.
 - `docs/verifying.md`; streaming spec §8; master plan.

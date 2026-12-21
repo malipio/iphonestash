@@ -41,7 +41,7 @@
 - **No automatic schedule yet.** Run it yourself, or add a `launchd` job (e.g. nightly, or when
   the iPhone is connected).
 - **Not visible in Finder.** Showing Drive backups in Finder's *Manage Backups* / *Restore Backup*
-  (streamed, read-only) is specified in [the Finder bridge spec](finder-bridge-spec.md),
+  (streamed, read-only) is specified in [the Finder bridge spec](design/finder-bridge-spec.md),
   but not built yet.
 - **Backups are one rolling copy per iPhone,** not a series of dated snapshots. Older versions
   exist only through Drive's 30-day revision history.

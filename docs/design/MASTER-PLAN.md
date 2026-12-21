@@ -2,10 +2,10 @@
 
 Index of all specs for `iphonestash`, the decisions taken so far, and the order of work.
 
-User documentation: the [README](../README.md) is the front page; the reference is in
-[usage](usage.md), [configuration](configuration.md), [verifying](verifying.md),
-[restore and import](restore-and-import.md), [disk and quota](disk-and-quota.md),
-[troubleshooting](troubleshooting.md), [how it works](how-it-works.md) and [development](development.md).
+User documentation: the [README](../../README.md) is the front page; the reference is in
+[usage](../usage.md), [configuration](../configuration.md), [verifying](../verifying.md),
+[restore and import](../restore-and-import.md), [disk and quota](../disk-and-quota.md),
+[troubleshooting](../troubleshooting.md), [how it works](../how-it-works.md) and [development](../development.md).
 
 ## Specs
 | Spec | Status | Depends on | Summary |
@@ -31,7 +31,7 @@ User documentation: the [README](../README.md) is the front page; the reference 
 | 2026-12-20 | **Retire the `.sh` now**, before the real-world check of the Python version; delete `backup_check.py` (not a wrapper) | One implementation to maintain; `check` and `python3 -m idb.checker` cover the standalone checker |
 | 2026-12-20 | **Stream the image instead of downloading it** (`ISTASH_MODE=stream`, default); `download` stays for compacting and as a fallback | Downloading 117 GB took ~1.5 h per run and needed that much disk; the spike read 0.6 GB and kept 10 GB for the same backup, with Drive untouched until the upload |
 | 2026-12-20 | Streaming: **32 GB soft limit, 2 GB hard reserve**; running low stops the run with nothing uploaded | Disk space is short; a failed run must never leave Drive or the Mac inconsistent |
-| 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify big iPhone` refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
+| 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify` of the big iPhone refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
 | 2026-12-20 | **Streamed `mount` and a `restore` command**, after streamed verify | Browsing or restoring shouldn't need a 117 GB download; writes go to a shadow file that's thrown away |
 | 2026-12-20 | **Python tooling for development**: uv, pytest, ruff (`pyproject.toml`, dev dependencies only); the bash test runner and fake tools rewritten in Python | No shell scripts left; the tool itself stays standard-library only |
 | 2026-12-21 | **Tool renamed to `iphonestash`**, settings prefix `IDB_*` → `ISTASH_*` (no fallback); Keychain item, config path, staging and logs keep the old name (`config.LEGACY_ID`) | No longer Drive-only; short; free on PyPI, Homebrew, npm, GitHub and as a .com. Nobody else uses the tool yet, so no compatibility shim |
@@ -40,8 +40,8 @@ User documentation: the [README](../README.md) is the front page; the reference 
 ## Milestones
 | # | Milestone | Spec | Done when |
 |---|---|---|---|
-| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for old iPhone 5 and big iPhone (117 GB, USB, 34 min); still to do: `verify` of big iPhone with the backup password, which needs milestone 1a |
-| 1a | Streamed `verify` | streamed-verify | tests pass; `verify big iPhone` with the backup password passes on this Mac |
+| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for an old iPhone 5 and a big iPhone (117 GB, USB, 34 min); still to do: `verify` of the big iPhone with the backup password, which needs milestone 1a |
+| 1a | Streamed `verify` | streamed-verify | tests pass; `verify` of the big iPhone with the backup password passes on this Mac |
 | 1b | Streamed `mount` | streamed-mount | M1–M2 answered; tests pass |
 | 1c | `restore` command | restore | R1–R3 answered with a test restore to a spare iPhone; tests pass |
 | 2 | ~~Choose the tool name~~ **done 2026-12-21**: `iphonestash` | n/a | Name decided; the config path and Keychain item stay the same (or are migrated) |

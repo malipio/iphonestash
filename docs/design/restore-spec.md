@@ -49,7 +49,7 @@ backup works.
 | R3 | Does the restored iPhone come up with the data (apps, photos, messages) and ask for the right passwords? | check the spare iPhone after the restore | investigate before shipping |
 
 The test restore needs a spare iPhone that can be wiped. A newer iOS backup can't be restored to an
-iPhone on an older iOS, so the source must match: old iPhone 5's backup is the realistic candidate.
+iPhone on an older iOS, so the source must match: the old iPhone 5's backup is the realistic candidate.
 
 ## 6. Code
 - `cli.py`: `cmd_restore` (`--to`, `--yes`), help text; `mount` message points to `restore`.

@@ -75,13 +75,13 @@ local changes are discarded. With streaming that costs only the repeated backup,
 | old iPhone 5, USB | 1 GB | 0.67 GB | 7 (0.32 GB) | 0.7 GB | 3 min |
 | big iPhone, Wi-Fi | 117 GB | 0.57 GB | 145 (9.7 GB, 136 of them new bands) | 10.0 GB | 21.5 min (backup 20.5) |
 
-Drive was unchanged after both. For big iPhone, the old way would have downloaded 117 GB (about 1.5 h) first.
+Drive was unchanged after both. For the big iPhone, the old way would have downloaded 117 GB (about 1.5 h) first.
 
-First real run of the implementation (2026-12-20, old iPhone 5, USB, with upload): backup 2 min, fsck
+First real run of the implementation (2026-12-20, the old iPhone 5, USB, with upload): backup 2 min, fsck
 over the stream 25 s, 7 changed bands (303 MB) uploaded in 57 s, about 4 min in all. `verify` afterwards
 (full download, MD5, fsck, content check without the backup password): passed.
 
-big iPhone, real run over **USB** with upload (2026-12-20 18:49–19:23, 33.8 min in all). It carried exactly the
+Big iPhone, real run over **USB** with upload (2026-12-20 18:49–19:23, 33.8 min in all). It carried exactly the
 changes of the discarded Wi-Fi spike (854 files, 145 bands, 9.0 GiB), so the two compare directly:
 
 | Step | Wi-Fi (spike) | USB (real run) |
