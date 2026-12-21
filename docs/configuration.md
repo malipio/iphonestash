@@ -32,7 +32,7 @@ ISTASH_VERIFY_SAMPLE="200"
 | `ISTASH_STREAM_LIMIT` | `32G` | Streamed runs: soft limit for local disk use. Above it the run warns once and goes on. Also caps rclone's cache of bands that were only read. |
 | `ISTASH_STREAM_RESERVE` | `2G` | Streamed runs: free space that is never used. A run refuses to start with less, and stops cleanly (nothing uploaded, Drive unchanged) if free space falls under it. |
 | `ISTASH_KEEP_LOCAL` | `0` | `1` = keep the local image after upload. The next run then skips most of the download (it is a fast `rclone sync`), at the cost of disk space. |
-| `ISTASH_COMPACT` | `1` | `1` = compact the image before upload (downloaded images only). |
+| `ISTASH_COMPACT` | `1` | `1` = compact the image before upload (downloaded images only; skipped on battery power, where `hdiutil` refuses to compact). |
 | `ISTASH_FORCE` | `0` | `1` = ignore the free-space check and the "incomplete upload" marker. |
 | `ISTASH_IMAGE_SIZE` | `1t` | Maximum size of a **new** image. It is sparse, so it only uses what is written. |
 | `ISTASH_BAND_MB` | `64` | Band size of a **new** image. Bigger means fewer files on Drive but larger uploads per change. |

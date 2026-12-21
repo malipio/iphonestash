@@ -135,7 +135,10 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     # 3. detach: compact, check the file system, upload, clean up
     if s.compact == "1" or s.check == "1":
         log("[4/5] compacting and checking the image")
-    if s.compact == "1":
+    if s.compact == "1" and image.on_battery():
+        log("not compacting: the Mac is on battery power and hdiutil only compacts on AC power "
+            "(nothing is lost; a later ISTASH_MODE=download run on AC power reclaims the space)")
+    elif s.compact == "1":
         if not job.progress("compacting", image.compact, s, img):
             die("compacting the image failed — local copy discarded, Drive untouched. Retry with ISTASH_COMPACT=0.")
     if s.check == "1":

@@ -17,5 +17,6 @@
 | `file system check FAILED` (`verify`) | The image on Drive is damaged. Make a new backup as soon as possible: `backup` downloads the image, so delete the damaged one on Drive first (`rclone purge "<remote>:iPhoneBackups/<name> (<model>) [<UDID>].sparsebundle"`; `list` shows the name), then run `backup`. |
 | `wrong backup password` | This is the **iPhone** backup password (set in Finder), not the image passphrase. |
 | `compacting the image failed` | Retry with `ISTASH_COMPACT=0`. |
+| `not compacting: the Mac is on battery power` | Not an error: `hdiutil` only compacts on AC power. The backup is uploaded uncompacted; run `ISTASH_MODE=download` on AC power to reclaim the space. |
 | Backup failed | Read the log in `~/Library/Logs/iphone-gdrive-backup/`. Common causes: phone locked, cable disconnected, phone asked for its passcode and nobody entered it. |
 | Slow uploads / `rateLimitExceeded` | Create your own Google client ID for rclone (see [Setup](usage.md#setup)); limit bandwidth with `RCLONE_BWLIMIT`. |

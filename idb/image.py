@@ -72,6 +72,13 @@ def detach(mnt: str) -> None:
     run(["hdiutil", "detach", "-force", mnt], stdout="null")
 
 
+def on_battery() -> bool:
+    """True when the Mac runs on battery: `hdiutil compact` then refuses with "Function not implemented"."""
+    p = subprocess.run(["pmset", "-g", "ps"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, text=True, env=child_env())
+    return p.returncode == 0 and "'Battery Power'" in p.stdout.split("\n", 1)[0]
+
+
 def compact(s: Settings, path: str) -> bool:
     """Reclaim space freed inside the image."""
     return hdiutil(load_pass(s), "compact", path, check=False, quiet=True) == 0

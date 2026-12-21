@@ -27,7 +27,7 @@ three runs, including a log of every command a test ran; a failure shows the fol
 
 | Area | What it covers |
 |---|---|
-| Unit (24, `tests/test_idb.py`) | Folder names (name + marketing model + UDID, unsafe characters, unknown models, old UDID-only names); config file parsing and priority; rclone exit codes (an unreachable Drive is fatal); locks; clean-up after a failure |
+| Unit (27, `tests/test_idb.py`) | Folder names (name + marketing model + UDID, unsafe characters, unknown models, old UDID-only names); config file parsing and priority; rclone exit codes (an unreachable Drive is fatal); locks; clean-up after a failure; battery detection (compaction is skipped on battery) |
 | Backup (6) | First and incremental backup; phone-side failure (Drive unchanged); interrupted upload + `resume`; `mount` refused while an upload is pending; foreign `.incomplete` marker; Ctrl-C mid-backup (exit 130, unmounted, local copy deleted, Drive unchanged); live and stale locks |
 | Import (2) | Unfinished Finder backup refused; unreadable folder; import under a readable name; Finder backup left unchanged; second import refused; image identical to the Finder backup; next backup continues incrementally and takes the phone's name |
 | Verify (2) | Checks before upload; `verify` with password (everything decrypted, databases checked), without password, with a wrong password; unfinished backup **not uploaded**; damaged image on Drive detected; unknown backup |
@@ -35,9 +35,9 @@ three runs, including a log of every command a test ran; a failure shows the fol
 | Names (2) | Old UDID-only folder renamed; phone renamed → folder renamed (still one folder); `list` shows names; `mount`/`unmount`/`verify` by part of the name; ambiguous and unknown names; two folders for one iPhone refused |
 | Progress (4) | Numbered steps in `import` and `backup`; progress lines while copying; verification result shown; import log written; a copy that differs from the source is caught (nothing uploaded); Ctrl-C while copying (exit 130, no processes left behind, clean-up still logged) |
 
-**Last run (2026-12-21): 44 passed, 12 failed.** `ruff check` passes. The 12 failures are all runs that
-compact an image: on macOS 26.3.1, `hdiutil compact` fails with *Function not implemented* for
-every sparse bundle, so they fail the same way on the previous commit.
+**Last run (2026-12-21): 59 passed** (27 unit, 32 integration), on battery power. `ruff check` passes.
+`hdiutil compact` refuses to run on battery (*Function not implemented*), so on battery the tool
+skips compaction and the tests don't exercise it; run them on AC power to cover compaction too.
 
 The checker's decryption was tested against synthetic encrypted backups that follow Apple's
 format: a keybag with class keys wrapped by a key derived from the password (PBKDF2-SHA256, then

@@ -229,3 +229,23 @@ class RemoveTree(unittest.TestCase):
             with mock.patch("idb.paths.subprocess.run", return_value=mock.Mock(stdout="/dev/disk3s5 on / (apfs)\n")):
                 self.assertTrue(paths.remove_tree(f"{d}/stage"))
             self.assertFalse(os.path.exists(f"{d}/stage"))
+
+
+class Power(unittest.TestCase):
+    """`hdiutil compact` refuses on battery, so compaction is skipped then."""
+
+    def _ps(self, stdout, rc=0):
+        from idb import image
+        res = mock.Mock(returncode=rc, stdout=stdout)
+        with mock.patch("idb.image.subprocess.run", return_value=res):
+            return image.on_battery()
+
+    def test_battery(self):
+        self.assertTrue(self._ps("Now drawing from 'Battery Power'\n -InternalBattery-0 67%; discharging\n"))
+
+    def test_ac_power(self):
+        self.assertFalse(self._ps("Now drawing from 'AC Power'\n -InternalBattery-0 80%; charging\n"))
+
+    def test_desktop_or_pmset_failure(self):
+        self.assertFalse(self._ps("Now drawing from 'AC Power'\n"))
+        self.assertFalse(self._ps("", rc=1))
