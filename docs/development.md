@@ -1,0 +1,48 @@
+# Development and tests
+
+Development tooling is managed with [uv](https://docs.astral.sh/uv/) (`brew install uv`). uv is
+only needed for the tests and the linter: it installs `pytest` and `ruff` into a local `.venv`.
+The tool itself needs nothing beyond `python3`.
+
+```
+uv run pytest                          # everything (about 2 minutes)
+uv run pytest -m "not integration"     # unit tests only (under a second)
+uv run pytest -k "names or verify"     # only tests whose names match
+uv run ruff check .                    # lint
+```
+
+The tests don't touch a real iPhone, Google Drive, your Keychain or your config file:
+
+- **`tests/fake-bin/`** replaces `idevice_id`, `ideviceinfo` and `idevicebackup2`. The fake
+  `idevicebackup2` writes realistic synthetic backups made by `tests/make_backup.py`, plain or
+  encrypted in Apple's format, and keeps a reference copy to compare against. Wrappers around
+  `rclone` and `ditto` can simulate an upload that fails halfway, or a copy that comes out wrong.
+- **An rclone `local` remote** in each test's temporary folder stands in for Google Drive.
+- **Everything else runs for real:** disk images, encryption, compaction, `fsck_hfs`, mounting,
+  syncing, locking and recovery.
+
+After each successful backup, the tests download the image, mount it and compare it
+byte-for-byte with what the fake iPhone produced. pytest keeps the temporary folders of its last
+three runs, including a log of every command a test ran; a failure shows the folder's path.
+
+| Area | What it covers |
+|---|---|
+| Unit (24, `tests/test_idb.py`) | Folder names (name + marketing model + UDID, unsafe characters, unknown models, old UDID-only names); config file parsing and priority; rclone exit codes (an unreachable Drive is fatal); locks; clean-up after a failure |
+| Backup (6) | First and incremental backup; phone-side failure (Drive unchanged); interrupted upload + `resume`; `mount` refused while an upload is pending; foreign `.incomplete` marker; Ctrl-C mid-backup (exit 130, unmounted, local copy deleted, Drive unchanged); live and stale locks |
+| Import (2) | Unfinished Finder backup refused; unreadable folder; import under a readable name; Finder backup left unchanged; second import refused; image identical to the Finder backup; next backup continues incrementally and takes the phone's name |
+| Verify (2) | Checks before upload; `verify` with password (everything decrypted, databases checked), without password, with a wrong password; unfinished backup **not uploaded**; damaged image on Drive detected; unknown backup |
+| Checker (12) | The content check against damaged backups: wrong password, another iPhone's backup, missing file, truncated file, damaged database inside an encrypted file, damaged `Manifest.db` (plain and encrypted), unfinished backup, missing `Info.plist`; progress output |
+| Names (2) | Old UDID-only folder renamed; phone renamed → folder renamed (still one folder); `list` shows names; `mount`/`unmount`/`verify` by part of the name; ambiguous and unknown names; two folders for one iPhone refused |
+| Progress (4) | Numbered steps in `import` and `backup`; progress lines while copying; verification result shown; import log written; a copy that differs from the source is caught (nothing uploaded); Ctrl-C while copying (exit 130, no processes left behind, clean-up still logged) |
+
+**Last run (2026-12-21): 44 passed, 12 failed.** `ruff check` passes. The 12 failures are all runs that
+compact an image: on macOS 26.3.1, `hdiutil compact` fails with *Function not implemented* for
+every sparse bundle, so they fail the same way on the previous commit.
+
+The checker's decryption was tested against synthetic encrypted backups that follow Apple's
+format: a keybag with class keys wrapped by a key derived from the password (PBKDF2-SHA256, then
+PBKDF2-SHA1), RFC 3394-wrapped per-file keys, and AES-256-CBC files. The key unwrapping was also
+checked against the official RFC 3394 test vector.
+
+`devices` was checked against a real connected iPhone (iOS 26.6.2). **A real backup to Google Drive,
+and a real encrypted backup, haven't been tested yet** with this version of the tool.

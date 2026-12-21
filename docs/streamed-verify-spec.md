@@ -12,12 +12,12 @@ so verifying them shouldn't either. Milestone 1 can't finish until big iPhone is
 - G1. `verify` proves what it proves today: every band on Drive matches the MD5 Drive recorded at
   upload, the file system is sound, the backup opens with the backup password and its files are
   readable.
-- G2. Disk: no copy of the image. At most a read cache capped at `IDB_STREAM_LIMIT` (32G), and the
-  run stops if free space falls under `IDB_STREAM_RESERVE` (2G).
+- G2. Disk: no copy of the image. At most a read cache capped at `ISTASH_STREAM_LIMIT` (32G), and the
+  run stops if free space falls under `ISTASH_STREAM_RESERVE` (2G).
 - G3. Read-only: nothing a verify does can reach Drive, whatever fails.
 - G4. A quick verify in minutes for everyday use; the full MD5 pass when wanted.
 
-## 3. How it works (`IDB_MODE=stream`, the default)
+## 3. How it works (`ISTASH_MODE=stream`, the default)
 Same refusals as today first: the per-device lock (which also clears stale stream mounts), an image
 mounted by `mount`, a pending upload here, a `<UDID>.incomplete` marker on Drive.
 
@@ -33,16 +33,16 @@ mounted by `mount`, a pending upload here, a `<UDID>.incomplete` marker on Drive
 4. **[4/4] bands**: `rclone md5sum <bundle>` (MD5s Drive stored, no download) and
    `rclone md5sum --download <bundle>` (reads every band from Drive and hashes it in memory, no
    disk). The two lists must be equal: a band missing from either, or with a different MD5, is a
-   FAIL that names the band. Progress every `IDB_PROGRESS_SECS`: bands done/total, GB, speed, ETA
+   FAIL that names the band. Progress every `ISTASH_PROGRESS_SECS`: bands done/total, GB, speed, ETA
    (rclone prints one line per finished band, counted against the listing).
 
 The order differs from today (MD5 was first, as part of the download): the minutes-long checks run
 first, so a broken image or a wrong password fails fast; the long MD5 pass (big iPhone: ~117 GB read,
 about 1.5 h) comes last.
 
-`--no-md5` (or `IDB_VERIFY_MD5=0`) skips step 4. The output and the report then say
+`--no-md5` (or `ISTASH_VERIFY_MD5=0`) skips step 4. The output and the report then say
 "bands NOT checked against Drive's MD5" instead of "verification passed" alone, and the exit code
-is still 0. `IDB_MODE=download` keeps today's verify unchanged.
+is still 0. `ISTASH_MODE=download` keeps today's verify unchanged.
 
 ## 4. What it proves, compared with today
 | Check | Download verify | Streamed verify |
@@ -54,7 +54,7 @@ is still 0. `IDB_MODE=download` keeps today's verify unchanged.
 | Disk needed | the whole image (big iPhone ~120 GB) | cache ≤ 32G (usually < 1 GB), plus the 2G reserve |
 
 ## 5. Disk space
-- Before: the reserve must be free (`IDB_FORCE=1` skips the check); under the soft limit, a warning.
+- Before: the reserve must be free (`ISTASH_FORCE=1` skips the check); under the soft limit, a warning.
 - During steps 1–3 the `DiskGuard` watcher runs; free space under the reserve stops the checker or
   fsck and the run fails with "out of disk space". Drive is untouched (read-only), the cache is
   deleted.
@@ -78,16 +78,16 @@ A failed verify never changes anything, so there is nothing to resume: run it ag
 - `stream.py`: `Stream(..., readonly=True)` (adds `--read-only`, drops the write-back flags);
   `md5_check(s, folder, progress)` → list of problems.
 - `workflow.verify_one`: a streamed branch next to the download one; attach/check/report shared.
-- `config.py`: `IDB_VERIFY_MD5` (default `1`). `cli.py`: `verify --no-md5`, help text.
+- `config.py`: `ISTASH_VERIFY_MD5` (default `1`). `cli.py`: `verify --no-md5`, help text.
 
 ## 9. Tests
 - Integration (the local remote stands in for Drive): streamed verify passes and leaves nothing
   behind; wrong backup password fails; a damaged band fails (caught by fsck or the checker, because
   a local remote computes MD5 on the fly, so step 4 alone can't see it there); `--no-md5` skips step
   4 and says so; Ctrl-C during step 3 leaves nothing mounted or running and Drive unchanged;
-  `IDB_MODE=download` verify unchanged; verify refuses while a streamed `mount` is up.
+  `ISTASH_MODE=download` verify unchanged; verify refuses while a streamed `mount` is up.
 - Unit: comparing the two MD5 lists (missing, extra, different band).
 
 ## 10. Then
 - Real run: `verify big iPhone` with the backup password (the user runs it). Closes milestone 1.
-- README "Verifying backups"; streaming spec §8; master plan.
+- `docs/verifying.md`; streaming spec §8; master plan.

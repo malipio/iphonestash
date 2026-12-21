@@ -6,7 +6,7 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | Spec | Status | Depends on | Summary |
 |---|---|---|---|
 | [python-port-spec.md](python-port-spec.md) | **done**: the `.sh` was retired on 2026-12-20 | n/a | Python rewrite with the same commands, settings, Keychain item, staging, locks and remote layout as the old `.sh`; now the only implementation |
-| [streaming-spec.md](streaming-spec.md) | **implemented** 2026-12-20, default `IDB_MODE=stream` | python-port | Attach the image on Drive through `rclone nfsmount`; keep writes in a local cache, upload only the changed bands; no full download, little local disk |
+| [streaming-spec.md](streaming-spec.md) | **implemented** 2026-12-20, default `ISTASH_MODE=stream` | python-port | Attach the image on Drive through `rclone nfsmount`; keep writes in a local cache, upload only the changed bands; no full download, little local disk |
 | [streamed-verify-spec.md](streamed-verify-spec.md) | spec 2026-12-20 | streaming | `verify` over a read-only stream: fsck, mount and content check first (minutes), then every band's MD5 read from Drive without touching disk; `--no-md5` for a quick verify |
 | [streamed-mount-spec.md](streamed-mount-spec.md) | spec 2026-12-20, needs a spike (M1–M2) | streamed-verify | `mount` over a read-only stream with a discarded shadow file, ready in about a minute, no full download |
 | [restore-spec.md](restore-spec.md) | spec 2026-12-20, needs a spike incl. a test restore (R1–R3) | streamed-mount | New `restore NAME --to IPHONE` command: confirmation, restore over the stream, password typed into idevicebackup2 |
@@ -24,7 +24,7 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | 2026-12-18 | **No mirroring** to several remotes per run | Not needed now |
 | 2026-12-18 | **Spanning deferred**; build the band list first | RAID-0-like risk; the band list turns missing bands into an error |
 | 2026-12-20 | **Retire the `.sh` now**, before the real-world check of the Python version; delete `backup_check.py` (not a wrapper) | One implementation to maintain; `check` and `python3 -m idb.checker` cover the standalone checker |
-| 2026-12-20 | **Stream the image instead of downloading it** (`IDB_MODE=stream`, default); `download` stays for compacting and as a fallback | Downloading 117 GB took ~1.5 h per run and needed that much disk; the spike read 0.6 GB and kept 10 GB for the same backup, with Drive untouched until the upload |
+| 2026-12-20 | **Stream the image instead of downloading it** (`ISTASH_MODE=stream`, default); `download` stays for compacting and as a fallback | Downloading 117 GB took ~1.5 h per run and needed that much disk; the spike read 0.6 GB and kept 10 GB for the same backup, with Drive untouched until the upload |
 | 2026-12-20 | Streaming: **32 GB soft limit, 2 GB hard reserve**; running low stops the run with nothing uploaded | Disk space is short; a failed run must never leave Drive or the Mac inconsistent |
 | 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify big iPhone` refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
 | 2026-12-20 | **Streamed `mount` and a `restore` command**, after streamed verify | Browsing or restoring shouldn't need a 117 GB download; writes go to a shadow file that's thrown away |
@@ -42,13 +42,13 @@ Index of all specs for `iphone-gdrive-backup`, the decisions taken so far, and t
 | 4 | Multi-remote spike | multi-remote §13 | R1–R6 answered on the real NAS |
 | 5 | Remote switch + target marker | multi-remote §5–6a | `remotes` tests pass; existing tests unchanged |
 | 6 | Band list | multi-remote §7 | integrity tests pass; `verify` checks sha256 |
-| 7 | SMB/NFS documentation | multi-remote §8 | README section; one real NAS backup verified |
+| 7 | SMB/NFS documentation | multi-remote §8 | section in `docs/usage.md`; one real NAS backup verified |
 | 8 | Re-base the Finder bridge | finder-bridge | spec updated to Python + several remotes, then implemented (R1/R2 answered by the streaming spike: `nfsmount` runs without sudo, hdiutil needs `-o locallocks`; reuse `idb/stream.py`) |
 | 9 | (optional) Spanning | multi-remote §12 | union spike passed; free-space check per upstream |
 
 Milestone 2 comes before 5 because the multi-remote work rewrites about 40 user-facing messages
 ("Google Drive" → the remote's name). Doing it after the rename avoids doing it twice. (Milestone 3
-was done first, so there is no `.sh` left to ignore `--remote`/`IDB_REMOTES`.)
+was done first, so there is no `.sh` left to ignore `--remote`/`ISTASH_REMOTES`.)
 
 ## Open decisions
 - **Tool name**: no longer Drive-only (multi-remote §15).
