@@ -44,5 +44,9 @@ format: a keybag with class keys wrapped by a key derived from the password (PBK
 PBKDF2-SHA1), RFC 3394-wrapped per-file keys, and AES-256-CBC files. The key unwrapping was also
 checked against the official RFC 3394 test vector.
 
-`devices` was checked against a real connected iPhone (iOS 26.6.2). **A real backup to Google Drive,
-and a real encrypted backup, haven't been tested yet** with this version of the tool.
+`devices` was checked against a real connected iPhone (iOS 26.6.2). Real streamed backups to Google
+Drive were made on 2026-12-20: an old iPhone 5 (1 GB; `verify` passed, without the backup password)
+and a 117 GB iPhone (9 GiB of changes, 34 min over USB); details are in the
+[streaming spec](design/streaming-spec.md). **Still untested on real data:** `verify` of a large
+backup with the iPhone backup password, which waits for the streamed `verify`
+([milestone 1a](design/MASTER-PLAN.md)).
