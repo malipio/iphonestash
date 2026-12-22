@@ -115,6 +115,17 @@ Every command, option and setting is described in the [usage guide](docs/usage.m
 - [Development and tests](docs/development.md)
 - [Status and roadmap](docs/design/MASTER-PLAN.md)
 
+## Written by AI
+
+iphonestash's code, tests and documentation were written by
+[Claude Code](https://claude.com/claude-code), Anthropic's coding agent, using the **Claude Opus 5.5**
+model (`claude-opus-5-5`). Every commit carries a `Co-Authored-By: Claude Opus 5.5` line. A human
+maintainer set the requirements, made the design decisions, reviewed the changes and ran the real
+backups on real iPhones and Google Drive described in the docs.
+
+Treat it like any other young backup tool: read the [design notes](docs/design/MASTER-PLAN.md), run
+`verify`, and test a restore before you rely on it.
+
 ## License and disclaimer
 
 MIT, see [LICENSE](LICENSE). iphonestash comes with no warranty: test a restore before you rely on
