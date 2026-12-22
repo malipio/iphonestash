@@ -4,6 +4,17 @@ Development tooling is managed with [uv](https://docs.astral.sh/uv/) (`brew inst
 `uv run` installs the tool itself, `pytest` and `ruff` into a local `.venv`. `./iphonestash` runs the
 code of the clone directly.
 
+**Installing your clone** as the `iphonestash` command:
+```
+uv tool install --editable .            # the command runs the clone's code: changes apply at once
+uv tool install .                       # or a frozen copy of the current code, like users get
+uv tool install --force --reinstall .   # refresh that copy after changes
+uv tool uninstall iphonestash           # remove (config, Keychain item and backups stay)
+```
+A frozen copy keeps the version in `ips/__init__.py`, so `iphonestash --version` can't tell two
+copies apart until you bump it. Only one `iphonestash` can be on your `PATH`: remove an older
+symlink or another install first.
+
 **Releasing:** bump `__version__` in `ips/__init__.py`, commit, then `git tag vX.Y.Z` and
 `git push --tags`. The release workflow checks that the tag matches the version and creates the
 GitHub release with generated notes.

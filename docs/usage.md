@@ -40,7 +40,8 @@ logs and backups alone.
 **Running from a clone** works too, without uv: `git clone https://github.com/malipio/iphonestash.git`
 and run `./iphonestash` (or symlink it into your `PATH`); upgrade with `git pull`. If you switch
 from a clone to `uv tool install`, remove the old symlink first so the two don't clash, e.g.
-`rm "$(brew --prefix)/bin/iphonestash"`.
+`rm "$(brew --prefix)/bin/iphonestash"`. To install a clone as the `iphonestash` command, e.g.
+while changing the code, see [Development](development.md).
 
 ## Setup
 
@@ -86,7 +87,7 @@ iphonestash <command> [args]
 |---|---|
 | `init [--remote NAME]` | Picks the rclone remote and saves it in the config file, checks tools, stores the image passphrase in the Keychain. Run it again with `--remote` to switch remotes. |
 | `devices` | Lists connected iPhones (USB and Wi-Fi): name, model (e.g. *iPhone 15 Pro*), iOS version, connection, encryption, UDID. |
-| `backup [UDID…]` | Attach → backup → upload → delete the local copy. Without arguments, backs up **every** connected iPhone, one after another. |
+| `backup [NAME\|UDID…]` | Attach → backup → upload → delete the local copy. Without arguments, backs up **every** connected iPhone, one after another. A name (any part of a backup's name, as in `list`) needs an existing backup on Drive; a new iPhone's first backup takes its UDID. |
 | `list` | Lists backups on Drive by name: size, last upload time, whether an upload is incomplete or pending, UDID. |
 | `resume [NAME\|UDID…]` | Finishes interrupted uploads. Without arguments: all pending uploads. |
 | `import FOLDER [UDID]` | Moves an existing Finder backup folder to Drive. The next `backup` continues it incrementally. See [Moving an existing Finder backup](restore-and-import.md#moving-an-existing-finder-backup-to-the-remote). |
@@ -102,6 +103,7 @@ Examples:
 iphonestash devices
 iphonestash backup                               # all connected iPhones
 iphonestash backup 00008130-0001234567890ABC     # one iPhone
+iphonestash backup "15 pro"                      # one iPhone, by part of its backup's name
 RCLONE_BWLIMIT=5M iphonestash backup             # limit upload bandwidth
 ```
 
