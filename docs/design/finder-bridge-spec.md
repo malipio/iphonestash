@@ -46,17 +46,17 @@ $ iphonestash finder-unlink
 | `finder-status` | Linked backups, last backup date, cache size, stream mount state. |
 
 ## 5. Architecture
-```
-Google Drive  <remote>:iPhoneBackups/<name> (<model>) [<UDID>].sparsebundle/bands/…
-      │  rclone nfsmount --read-only --vfs-cache-mode full   (byte-range streaming, disk cache)
-      ▼
-$STAGING/stream/…/<folder>.sparsebundle
-      │  hdiutil attach -readonly -nobrowse   (image passphrase from Keychain via stdin)
-      ▼
-$STAGING/<UDID>/finder/<UDID>/{Info.plist, Manifest.db, 00…ff/}
-      ▲
-      │  symlink
-~/Library/Application Support/MobileSync/Backup/<UDID>-<YYYYMMDD-HHMMSS>   ← Finder reads this
+```mermaid
+flowchart TB
+    drive[("Google Drive<br/>remote:iPhoneBackups/name (model) [UDID].sparsebundle/bands/…")]
+    stream["$STAGING/stream/…/folder.sparsebundle"]
+    image["$STAGING/UDID/finder/UDID/<br/>Info.plist, Manifest.db, 00…ff/"]
+    link["~/Library/Application Support/MobileSync/Backup/UDID-YYYYMMDD-HHMMSS"]
+    finder(["Finder"])
+    drive -->|"rclone nfsmount --read-only --vfs-cache-mode full<br/>(byte-range streaming, disk cache)"| stream
+    stream -->|"hdiutil attach -readonly -nobrowse<br/>(image passphrase from Keychain via stdin)"| image
+    link -->|"symlink"| image
+    finder -->|"reads"| link
 ```
 - One rclone process serves all linked backups.
 - Link name uses Finder's archived-backup pattern `<UDID>-<YYYYMMDD-HHMMSS>` (from *Last Backup

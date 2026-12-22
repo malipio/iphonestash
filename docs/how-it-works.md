@@ -21,14 +21,22 @@ This tool avoids these problems:
 
 ## How it works
 
-```
-          Google Drive: iPhoneBackups/iPhone Alex (iPhone 15 Pro) [<UDID>].sparsebundle
-                                   │                     ▲
-                    1. ATTACH      │ download            │ upload changed bands   3. DETACH
-                                   ▼                     │
-   ~/Library/Caches/iphone-gdrive-backup/<UDID>/backup.sparsebundle  ──mount──►  …/<UDID>/mnt
-                                                                                      ▲
-                                                           2. BACKUP  idevicebackup2  │  iPhone (USB / Wi-Fi)
+```mermaid
+flowchart TB
+    drive[("Google Drive<br/>iPhoneBackups/iPhone Alex (iPhone 15 Pro) [UDID].sparsebundle")]
+    phone(["iPhone<br/>USB or Wi-Fi"])
+    subgraph mac ["Mac"]
+        attach["1. Attach<br/>stream: rclone nfsmount, changes kept in a local cache<br/>download: copy the whole image to the staging folder"]
+        backup["2. Backup<br/>idevicebackup2 into the mounted image, quick check"]
+        detach["3. Detach<br/>unmount, fsck_hfs, collect the changed bands"]
+        delete["Delete the local copy"]
+    end
+    drive -->|"read on demand, or download"| attach
+    attach --> backup
+    phone --> backup
+    backup --> detach
+    detach -->|"upload changed bands only"| drive
+    detach --> delete
 ```
 
 For each connected iPhone:

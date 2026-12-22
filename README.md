@@ -56,11 +56,22 @@ local copy or corrupt it. iphonestash keeps each iPhone's backup in an encrypted
 
 ## How it works
 
-```
-  remote:iPhoneBackups/<name> (<model>) [<UDID>].sparsebundle     ← encrypted image, 64 MB bands
-          │ rclone nfsmount: read on demand          ▲ rclone copy: changed bands only
-          ▼                                          │
-  Mac: attach the image ── idevicebackup2 ──► check ─┘   (local cache deleted afterwards)
+```mermaid
+flowchart LR
+    remote[("rclone remote<br/>iPhoneBackups/name (model) [UDID].sparsebundle<br/>encrypted image, 64 MB bands")]
+    phone(["iPhone<br/>USB or Wi-Fi"])
+    subgraph mac ["Mac"]
+        attach["Attach the image"]
+        backup["idevicebackup2<br/>incremental backup"]
+        check["Check<br/>complete backup, fsck_hfs"]
+        clean["Delete the local cache"]
+    end
+    remote -->|"rclone nfsmount: read on demand"| attach
+    attach --> backup
+    phone --> backup
+    backup --> check
+    check -->|"rclone copy: changed bands only"| remote
+    check --> clean
 ```
 
 rclone mounts the image's folder with a cache that keeps every write local. The image is attached
