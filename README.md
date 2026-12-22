@@ -132,7 +132,7 @@ Every command, option and setting is described in the [usage guide](docs/usage.m
 
 iphonestash's code, tests and documentation were written by
 [Claude Code](https://claude.com/claude-code), Anthropic's coding agent, using the **Claude Opus 5.5**
-model (`claude-opus-5-5`). Every commit carries a `Co-Authored-By: Claude Opus 5.5` line. A human
+model (`claude-opus-5-5`). Commits written with it carry a `Co-Authored-By: Claude Opus 5.5` line. A human
 maintainer set the requirements, made the design decisions, reviewed the changes and ran the real
 backups on real iPhones and Google Drive described in the docs.
 
