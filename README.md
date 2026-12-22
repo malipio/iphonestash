@@ -39,8 +39,8 @@ local copy or corrupt it. iphonestash keeps each iPhone's backup in an encrypted
 - **A failed run never damages the stored backup.** The remote changes only in the final upload,
   from an image that passed its checks. Unplugged phones, crashes, a full disk or a lost network all
   leave the previous backup as it was.
-- **Nothing to install** beyond Python 3 and two Homebrew packages. The tool uses only the Python
-  standard library.
+- **Easy to install and upgrade:** one `uv tool install`, plus rclone and libimobiledevice from
+  Homebrew. No other Python packages are needed.
 - **Standard backup format.** Inside the image is the same backup Finder makes, from the iPhone's
   own backup service, so it can be restored with Finder too.
 - **Hands off your Finder backups.** iphonestash never touches the MobileSync folder.
@@ -48,7 +48,7 @@ local copy or corrupt it. iphonestash keeps each iPhone's backup in an encrypted
 ## Requirements
 
 - macOS (tested on 26.3 and 27.2)
-- `python3` 3.9 or later (comes with the Xcode Command Line Tools)
+- [uv](https://docs.astral.sh/uv/), which brings its own Python (or `python3` 3.9+ to run from a clone)
 - [rclone](https://rclone.org) with a configured remote (Google Drive today)
 - [libimobiledevice](https://libimobiledevice.org) for `idevicebackup2`
 - enough space on the remote for each iPhone's backup
@@ -81,12 +81,14 @@ system checks pass, the changed bands are uploaded and the local data is deleted
 
 ## Quick start
 
-1. Install the tools and put iphonestash on your `PATH`:
+1. Install the tools and iphonestash:
    ```
-   brew install rclone libimobiledevice
-   git clone https://github.com/malipio/iphonestash.git ~/iphonestash
-   ln -s ~/iphonestash/iphonestash "$(brew --prefix)/bin/iphonestash"
+   brew install uv rclone libimobiledevice
+   uv tool install git+https://github.com/malipio/iphonestash
    ```
+   If the `iphonestash` command isn't found, run `uv tool update-shell` and open a new terminal.
+   Upgrade later with `uv tool upgrade iphonestash`; see
+   [Installing and upgrading](docs/usage.md#installing-and-upgrading).
 2. Create an rclone remote, e.g. Google Drive: `rclone config` → `n` → type `drive`.
 3. Set up iphonestash. It picks the remote and stores the image passphrase in your Keychain.
    Save the passphrase in your password manager too: it is the only key to your backups.

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import traceback
 
-from . import config, device, image, names, paths, remote, workflow
+from . import __version__, config, device, image, names, paths, remote, workflow
 from .config import KC_ACCOUNT, KC_SERVICE, Settings
 from .job import Job
 from .log import Fatal, die, human, log
@@ -26,7 +26,7 @@ def usage(s: Settings) -> str:
     p = paths.PROG
     return f"""Back up iPhones into per-device encrypted disk images on Google Drive.
 
-Usage: {p} <command> [args]
+Usage: {p} <command> [args]      ({p} --version: show the version)
 
   init [--remote NAME]  pick the rclone remote (saved in the config file), store the image passphrase
   devices            list connected iPhones (USB and Wi-Fi)
@@ -359,6 +359,9 @@ def main(argv=None, prog=None) -> int:
         paths.PROG = prog
     signal.signal(signal.SIGTERM, _sigterm)
     cmd, args = (argv[0], argv[1:]) if argv else ("help", [])
+    if cmd in ("version", "--version"):
+        sys.stdout.write(f"{paths.PROG} {__version__}\n")
+        return 0
     try:
         s = config.load()
         if cmd in ("help", "-h", "--help"):

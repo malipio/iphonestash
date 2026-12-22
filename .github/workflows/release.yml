@@ -11,6 +11,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version in ips/__init__.py
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+)\"", open("ips/__init__.py").read())[1])')
+          test "$TAG" = "v$version" || { echo "tag $TAG doesn't match version $version"; exit 1; }
       - name: Create the GitHub release with generated notes
         env:
           GH_TOKEN: ${{ github.token }}

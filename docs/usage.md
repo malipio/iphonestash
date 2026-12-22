@@ -5,16 +5,42 @@ Setup, every command, and what happens when a run fails.
 ## Requirements
 
 - macOS. Tested on macOS 26.3 and 27.2.
-- `python3` 3.9 or later (comes with the Xcode Command Line Tools). The tool uses only the Python
-  standard library and the built-in `/usr/bin/openssl`; nothing is installed with `pip`.
-- **The launcher and its code, kept together:** `iphonestash` and the `ips/` folder next
-  to it. Clone or copy the whole folder; symlinking the launcher into your `PATH` works too.
+- [uv](https://docs.astral.sh/uv/) to install iphonestash; it brings its own Python. (Running from
+  a clone needs `python3` 3.9 or later instead, which comes with the Xcode Command Line Tools.)
 - Homebrew packages:
   ```
-  brew install libimobiledevice rclone
+  brew install uv libimobiledevice rclone
   ```
 - A Google account with enough Drive storage. You need about the size of each iPhone's backup, plus some headroom (see [Disk space](disk-and-quota.md#disk-space-upload-size-and-quota)).
 - Each iPhone must have **trusted** this Mac: connect it by USB once, unlock it and tap *Trust*.
+
+## Installing and upgrading
+
+**Install** the latest version from GitHub:
+```
+uv tool install git+https://github.com/malipio/iphonestash
+```
+This puts the `iphonestash` command in `~/.local/bin`. If it isn't found, run
+`uv tool update-shell` and open a new terminal. To install a particular release instead, add its
+tag, e.g. `git+https://github.com/malipio/iphonestash@v0.1.0`. Releases and their notes are on the
+[Releases page](https://github.com/malipio/iphonestash/releases).
+
+**Upgrade** between runs, not while a backup is running:
+```
+iphonestash --version                 # what you have now
+uv tool upgrade iphonestash           # installed without a tag: moves to the latest version
+uv tool install --force git+https://github.com/malipio/iphonestash@v0.2.0   # installed with a tag: name the new one
+```
+Upgrading changes only the program. Your config file, the passphrase in the Keychain, the logs and
+the backups on the remote stay as they are, and a new version keeps working with them.
+
+**Uninstall** with `uv tool uninstall iphonestash`. This also leaves the config, Keychain item,
+logs and backups alone.
+
+**Running from a clone** works too, without uv: `git clone https://github.com/malipio/iphonestash.git`
+and run `./iphonestash` (or symlink it into your `PATH`); upgrade with `git pull`. If you switch
+from a clone to `uv tool install`, remove the old symlink first so the two don't clash, e.g.
+`rm "$(brew --prefix)/bin/iphonestash"`.
 
 ## Setup
 

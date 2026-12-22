@@ -1,8 +1,12 @@
 # Development and tests
 
-Development tooling is managed with [uv](https://docs.astral.sh/uv/) (`brew install uv`). uv is
-only needed for the tests and the linter: it installs `pytest` and `ruff` into a local `.venv`.
-The tool itself needs nothing beyond `python3`.
+Development tooling is managed with [uv](https://docs.astral.sh/uv/) (`brew install uv`):
+`uv run` installs the tool itself, `pytest` and `ruff` into a local `.venv`. `./iphonestash` runs the
+code of the clone directly.
+
+**Releasing:** bump `__version__` in `ips/__init__.py`, commit, then `git tag vX.Y.Z` and
+`git push --tags`. The release workflow checks that the tag matches the version and creates the
+GitHub release with generated notes.
 
 ```
 uv run pytest                          # everything (about 2 minutes)

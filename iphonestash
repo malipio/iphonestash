@@ -1,6 +1,7 @@
 #!/usr/bin/env -S python3 -I
 # iphonestash — back up iPhones to Google Drive or another rclone remote, without keeping a copy on the Mac.
-# The code lives in the ips/ folder next to this file (standard library only, nothing to install).
+# Runs the ips/ package next to this file, straight from a clone. Installed copies use the
+# `iphonestash` command that `uv tool install` creates instead.
 import os
 import sys
 

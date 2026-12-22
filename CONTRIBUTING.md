@@ -2,8 +2,9 @@
 
 Bug reports and pull requests are welcome.
 
-- The tool must keep using only the Python standard library (3.9+) and macOS system tools.
-  Development tools (pytest, ruff) are managed with [uv](https://docs.astral.sh/uv/).
+- The tool supports Python 3.9+ and uses the standard library and macOS system tools. Add a
+  runtime dependency only when it's clearly worth it, in `pyproject.toml`. Development tools
+  (pytest, ruff) are managed with [uv](https://docs.astral.sh/uv/).
 - Run `uv run ruff check .` and `uv run pytest` before sending a change. The integration tests
   need macOS and rclone; they never touch a real iPhone, Drive, the Keychain or your config.
   See [Development and tests](docs/development.md).
