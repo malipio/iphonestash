@@ -300,6 +300,9 @@ def test_folder_renames(world):
 def test_matching_by_name(world):
     world.run("backup", FAKE_NAME="Alex’s iPhone")
     assert world.same_as_phone("alex"), "mount/unmount by part of the name (case-insensitive)"
+    r = world.run("backup", "ALEX", FAKE_NAME="Alex’s iPhone")
+    assert "Incremental" in r and world.clean(), "backup by part of the name"
+    assert "no backup on Drive matches" in world.run("backup", "nosuchphone"), "backup by unknown name: clear error"
     r = world.run("verify", "15 pro")
     assert "verification passed" in r and world.clean(), "verify by part of the name"
     shutil.copytree(world.drive / label("Alex’s iPhone"),

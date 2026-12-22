@@ -30,7 +30,7 @@ Usage: {p} <command> [args]      ({p} --version: show the version)
 
   init [--remote NAME]  pick the rclone remote (saved in the config file), store the image passphrase
   devices            list connected iPhones (USB and Wi-Fi)
-  backup [UDID...]   stream the image from Drive -> backup -> check -> upload changed bands
+  backup [NAME|UDID...]  stream the image from Drive -> backup -> check -> upload changed bands
                      (default: all connected; ISTASH_MODE=download downloads it whole first)
   list               list backups on Google Drive
   resume [NAME|UDID...]  finish interrupted uploads (default: all pending)
@@ -184,7 +184,9 @@ def cmd_backup(s: Settings, args) -> int:
     remote.need_rclone(s, paths.PROG)
     device.need_idevice()
     image.load_pass(s)
-    udids = list(args) or device.all_devices()
+    connected = device.all_devices()
+    # A connected UDID is taken as is (its first backup isn't on Drive yet); anything else is matched by name.
+    udids = [a if a in connected else remote.resolve_udid(s, a) for a in args] or connected
     if not udids:
         die("no iPhone connected (USB or Wi-Fi)")
     caffeinate()
