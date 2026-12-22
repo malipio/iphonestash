@@ -1,6 +1,6 @@
 # Finder bridge for Google Drive backups
 
-**Status:** proposed, needs re-basing (written against the retired `.sh`; see [MASTER-PLAN.md](MASTER-PLAN.md)) · **Component:** `iphonestash` (`idb/`) · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
+**Status:** proposed, needs re-basing (written against the retired `.sh`; see [MASTER-PLAN.md](MASTER-PLAN.md)) · **Component:** `iphonestash` (`ips/`) · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
 
 ## 1. Problem
 Backups made by `iphonestash` live only on Google Drive, inside encrypted sparse-bundle

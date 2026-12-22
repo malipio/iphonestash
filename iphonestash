@@ -1,10 +1,10 @@
 #!/usr/bin/env -S python3 -I
 # iphonestash — back up iPhones to Google Drive or another rclone remote, without keeping a copy on the Mac.
-# The code lives in the idb/ folder next to this file (standard library only, nothing to install).
+# The code lives in the ips/ folder next to this file (standard library only, nothing to install).
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from idb.cli import main  # noqa: E402
+from ips.cli import main  # noqa: E402
 
 sys.exit(main(prog=os.path.basename(sys.argv[0])))

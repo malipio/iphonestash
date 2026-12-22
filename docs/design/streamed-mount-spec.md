@@ -1,6 +1,6 @@
 # Streamed `mount`
 
-**Status:** spec (2026-12-20) · **Component:** `idb/stream.py`, `cli.cmd_mount` / `cmd_unmount` ·
+**Status:** spec (2026-12-20) · **Component:** `ips/stream.py`, `cli.cmd_mount` / `cmd_unmount` ·
 **Depends on:** [streamed-verify-spec.md](streamed-verify-spec.md) (read-only `Stream`) ·
 **Used by:** [restore-spec.md](restore-spec.md)
 

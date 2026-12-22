@@ -1,6 +1,6 @@
 # Streamed `verify`
 
-**Status:** spec (2026-12-20) · **Component:** `idb/stream.py`, `workflow.verify_one`, `cli.cmd_verify` ·
+**Status:** spec (2026-12-20) · **Component:** `ips/stream.py`, `workflow.verify_one`, `cli.cmd_verify` ·
 **Depends on:** [streaming-spec.md](streaming-spec.md) (implemented)
 
 ## 1. Problem

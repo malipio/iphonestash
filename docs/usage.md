@@ -7,7 +7,7 @@ Setup, every command, and what happens when a run fails.
 - macOS. Tested on macOS 26.3 and 27.2.
 - `python3` 3.9 or later (comes with the Xcode Command Line Tools). The tool uses only the Python
   standard library and the built-in `/usr/bin/openssl`; nothing is installed with `pip`.
-- **The launcher and its code, kept together:** `iphonestash` and the `idb/` folder next
+- **The launcher and its code, kept together:** `iphonestash` and the `ips/` folder next
   to it. Clone or copy the whole folder; symlinking the launcher into your `PATH` works too.
 - Homebrew packages:
   ```

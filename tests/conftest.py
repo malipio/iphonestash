@@ -83,7 +83,7 @@ class World:
         env.update(
             PATH=f"{FAKE_BIN}{os.pathsep}{os.environ.get('PATH', '')}", REF=str(self.ref),
             REAL_RCLONE=real_rclone() or "rclone", RCLONE_CONFIG=str(work / "rclone.conf"),
-            ISTASH_CONFIG=str(work / "idb.conf"), ISTASH_REMOTE="testdrive", ISTASH_REMOTE_DIR=str(self.drive),
+            ISTASH_CONFIG=str(work / "ips.conf"), ISTASH_REMOTE="testdrive", ISTASH_REMOTE_DIR=str(self.drive),
             ISTASH_STAGING=str(self.stage), ISTASH_LOG_DIR=str(self.logs), ISTASH_PASSPHRASE="test-pass",
             ISTASH_IMAGE_SIZE="2g", ISTASH_BAND_MB="8",
         )
@@ -114,7 +114,7 @@ class World:
         return Result(rc, log.read_text(errors="replace"))
 
     def checker(self, folder: Path, *args: str, password: str = "", **env: str) -> Result:
-        p = subprocess.run([sys.executable, "-m", "idb.checker", str(folder), *args], cwd=ROOT,
+        p = subprocess.run([sys.executable, "-m", "ips.checker", str(folder), *args], cwd=ROOT,
                            env={**self.env, **env}, input=password, capture_output=True, text=True)
         return Result(p.returncode, p.stdout + p.stderr)
 

@@ -1,6 +1,6 @@
 # Streamed backups (`ISTASH_MODE=stream`)
 
-**Status:** implemented (2026-12-20) · **Component:** `idb/stream.py`, `workflow.backup_device` · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
+**Status:** implemented (2026-12-20) · **Component:** `ips/stream.py`, `workflow.backup_device` · **Depends on:** rclone ≥ 1.65 (`nfsmount`), macOS `hdiutil`
 
 ## 1. Problem
 Every backup used to download the whole image first (big iPhone: 117 GB, about 1.5 h) and needed that much

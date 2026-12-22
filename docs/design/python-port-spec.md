@@ -1,6 +1,6 @@
 # Python version of iphone-gdrive-backup
 
-**Status:** done. The `.sh` and `backup_check.py` were deleted on 2026-12-20, and the Python version is the only implementation · **Component:** `iphone-gdrive-backup` + `idb/` · **Depends on:** Python 3 (standard library only; written for 3.9+, tested on 3.14)
+**Status:** done. The `.sh` and `backup_check.py` were deleted on 2026-12-20, and the Python version is the only implementation · **Component:** `iphone-gdrive-backup` + `ips/` · **Depends on:** Python 3 (standard library only; written for 3.9+, tested on 3.14)
 
 ## 1. Problem
 `iphone-gdrive-backup.sh` (941 lines of bash) had reached the point where bash cost more than it
@@ -44,15 +44,15 @@ both versions existed, this also meant they could be used interchangeably:
 | Path | Contents |
 |---|---|
 | `iphone-gdrive-backup` | launcher (`#!/usr/bin/env -S python3 -I`), adds its folder to `sys.path` |
-| `idb/cli.py` | commands, usage text, signal handling, per-device loop |
-| `idb/workflow.py` | backup, verify and import of one device |
-| `idb/remote.py` | rclone: listing, lookup, markers, rename, download, upload |
-| `idb/image.py` | passphrase, hdiutil create/attach/detach/compact, fsck |
-| `idb/device.py` | idevice_id/ideviceinfo, free-space check |
-| `idb/job.py` | lock, `Job` clean-up context, progress `Ticker` |
-| `idb/config.py`, `idb/names.py`, `idb/paths.py`, `idb/log.py`, `idb/run.py` | settings, folder names, local paths, logging, subprocess helpers |
-| `idb/checker.py` | the backup checker (was `backup_check.py`), with the entry point `run_check()`; also `python3 -m idb.checker` |
-| `tests/` | pytest: unit tests (`test_idb.py`), integration tests (`test_integration.py`, harness in `conftest.py`), fake tools in `fake-bin/` |
+| `ips/cli.py` | commands, usage text, signal handling, per-device loop |
+| `ips/workflow.py` | backup, verify and import of one device |
+| `ips/remote.py` | rclone: listing, lookup, markers, rename, download, upload |
+| `ips/image.py` | passphrase, hdiutil create/attach/detach/compact, fsck |
+| `ips/device.py` | idevice_id/ideviceinfo, free-space check |
+| `ips/job.py` | lock, `Job` clean-up context, progress `Ticker` |
+| `ips/config.py`, `ips/names.py`, `ips/paths.py`, `ips/log.py`, `ips/run.py` | settings, folder names, local paths, logging, subprocess helpers |
+| `ips/checker.py` | the backup checker (was `backup_check.py`), with the entry point `run_check()`; also `python3 -m ips.checker` |
+| `tests/` | pytest: unit tests (`test_ips.py`), integration tests (`test_integration.py`, harness in `conftest.py`), fake tools in `fake-bin/` |
 | `pyproject.toml` | development tooling only (uv: pytest, ruff); nothing to install to run the tool |
 
 ## 5. Design changes (same behaviour)

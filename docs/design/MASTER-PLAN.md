@@ -28,7 +28,7 @@ User documentation: the [README](../../README.md) is the front page; the referen
 | 2026-12-18 | Keep the **copy model** (download → back up → upload) for NAS remotes too | A failed run never damages the stored backup; in-place writing would need NAS snapshots |
 | 2026-12-18 | **No mirroring** to several remotes per run | Not needed now |
 | 2026-12-18 | **Spanning deferred**; build the band list first | RAID-0-like risk; the band list turns missing bands into an error |
-| 2026-12-20 | **Retire the `.sh` now**, before the real-world check of the Python version; delete `backup_check.py` (not a wrapper) | One implementation to maintain; `check` and `python3 -m idb.checker` cover the standalone checker |
+| 2026-12-20 | **Retire the `.sh` now**, before the real-world check of the Python version; delete `backup_check.py` (not a wrapper) | One implementation to maintain; `check` and `python3 -m ips.checker` cover the standalone checker |
 | 2026-12-20 | **Stream the image instead of downloading it** (`ISTASH_MODE=stream`, default); `download` stays for compacting and as a fallback | Downloading 117 GB took ~1.5 h per run and needed that much disk; the spike read 0.6 GB and kept 10 GB for the same backup, with Drive untouched until the upload |
 | 2026-12-20 | Streaming: **32 GB soft limit, 2 GB hard reserve**; running low stops the run with nothing uploaded | Disk space is short; a failed run must never leave Drive or the Mac inconsistent |
 | 2026-12-20 | **Streamed `verify`**, MD5 pass last and skippable (`--no-md5`) | `verify` of the big iPhone refused for lack of disk (needed ~140 GB, 129 GB free); quick checks should fail fast |
@@ -50,7 +50,7 @@ User documentation: the [README](../../README.md) is the front page; the referen
 | 5 | Remote switch + target marker | multi-remote §5–6a | `remotes` tests pass; existing tests unchanged |
 | 6 | Band list | multi-remote §7 | integrity tests pass; `verify` checks sha256 |
 | 7 | SMB/NFS documentation | multi-remote §8 | section in `docs/usage.md`; one real NAS backup verified |
-| 8 | Re-base the Finder bridge | finder-bridge | spec updated to Python + several remotes, then implemented (R1/R2 answered by the streaming spike: `nfsmount` runs without sudo, hdiutil needs `-o locallocks`; reuse `idb/stream.py`) |
+| 8 | Re-base the Finder bridge | finder-bridge | spec updated to Python + several remotes, then implemented (R1/R2 answered by the streaming spike: `nfsmount` runs without sudo, hdiutil needs `-o locallocks`; reuse `ips/stream.py`) |
 | 9 | (optional) Spanning | multi-remote §12 | union spike passed; free-space check per upstream |
 
 Milestone 2 comes before 5 because the multi-remote work rewrites about 40 user-facing messages

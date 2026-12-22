@@ -1,6 +1,6 @@
 # Several remotes: choose where a backup goes, list backups from all remotes
 
-**Status:** proposed · **Component:** `iphonestash` (Python version, `idb/`) · **Depends on:** rclone ≥ 1.60 (`smb` backend), [python-port-spec.md](python-port-spec.md)
+**Status:** proposed · **Component:** `iphonestash` (Python version, `ips/`) · **Depends on:** rclone ≥ 1.60 (`smb` backend), [python-port-spec.md](python-port-spec.md)
 
 ## 1. Problem
 All backups go to one hard-wired rclone remote (`ISTASH_REMOTE`, `ISTASH_REMOTE_DIR`), which in practice
@@ -12,7 +12,7 @@ is Google Drive. Wanted:
 ## 2. Answers to the questions behind this spec
 
 **Q1. Can Google Drive be replaced by another rclone backend?** Yes. Every remote operation goes
-through `rclone <remote>:<dir>` in `idb/remote.py`, and the test suite already runs against an
+through `rclone <remote>:<dir>` in `ips/remote.py`, and the test suite already runs against an
 rclone `local` remote. Caveats, checked with rclone 1.76.1 (`rclone backend features`):
 
 | | Google Drive | SMB (`smb` backend) | NFS |
@@ -95,7 +95,7 @@ $ iphonestash mount alex@gdrive     # a specific copy; without @… the newest o
   today's behaviour. `ISTASH_REMOTE` is added to the list if missing.
 - Only the listed remotes are probed, never every rclone remote, so unrelated or slow remotes
   (work buckets, etc.) are left alone.
-- The functions in `idb/remote.py` take a `Location` instead of reading `s.remote`/`s.remote_dir`:
+- The functions in `ips/remote.py` take a `Location` instead of reading `s.remote`/`s.remote_dir`:
   `remote_listing`, `find_remote`, `remote_has`, `remote_bytes`, `rename_remote`, `download`,
   `upload`, `r_path`, `r_marker`. The rclone kind (from `rclone listremotes --long`) decides
   whether the `--drive-*` flags are added.
@@ -125,8 +125,8 @@ $ iphonestash mount alex@gdrive     # a specific copy; without @… the newest o
 5. The source copy is never modified. It stays visible in `list` until removed by hand (see open
    questions).
 
-## 6a. Optional: target marker (`.idb-target`)
-- A small file `<dir>/.idb-target` (remote label and creation time), created by `init --remote`
+## 6a. Optional: target marker (`.ips-target`)
+- A small file `<dir>/.ips-target` (remote label and creation time), created by `init --remote`
   or `init --add-remote`.
 - **Writes are refused when it is missing**: "not initialised — or the share isn't mounted?".
   This closes the NFS/`alias` hole from §2: an unmounted mount point has no marker.

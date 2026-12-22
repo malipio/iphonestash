@@ -8,15 +8,15 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 
 ## Python only, standard library only
 
-- `iphonestash` (launcher, `#!/usr/bin/env -S python3 -I`) + the `idb/` package. Runtime code must use only the Python standard library (3.9+) and macOS system tools. Nothing is installed to run it.
+- `iphonestash` (launcher, `#!/usr/bin/env -S python3 -I`) + the `ips/` package. Runtime code must use only the Python standard library (3.9+) and macOS system tools. Nothing is installed to run it.
 - `pyproject.toml` and uv exist for development tooling only (pytest, ruff as dev dependencies; `package = false`). Don't add runtime dependencies.
 - There was a bash version (`iphone-gdrive-backup.sh` + `backup_check.py`), retired on 2026-12-20. State it left behind must keep working: config file format, Keychain item (`iphone-gdrive-backup` / `image-passphrase`), staging layout, lock directories (`<staging>/<UDID>.lock/pid`), log names and Drive layout. Don't change these without a migration.
 - The tool was renamed from `iphone-gdrive-backup` to `iphonestash` on 2026-12-21, and its settings from `IDB_*` to `ISTASH_*`. The Keychain item, config path (`~/.config/iphone-gdrive-backup/config`), staging (`~/Library/Caches/iphone-gdrive-backup`) and logs (`~/Library/Logs/iphone-gdrive-backup`) deliberately keep the old name via `config.LEGACY_ID`; a unit test pins them.
 - Real streamed backups to Drive done on 2026-12-20: an old iPhone 5 (1 GB, verified) and a big iPhone (117 GB, 9 GiB of changes, 34 min over USB). Milestone 1 still needs a `verify` of the big iPhone.
 
-## idb/ layout
+## ips/ layout
 
-`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `stream.py` (rclone NFS mount with a write-holding cache, dirty-band collection, disk guard, clean-up of stale mounts), `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `ISTASH_PASSPHRASE`/`ISTASH_CONFIG` are never read from the file), `run.py` (subprocess helpers; `child_env()` strips `ISTASH_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m idb.checker`).
+`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `stream.py` (rclone NFS mount with a write-holding cache, dirty-band collection, disk guard, clean-up of stale mounts), `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `ISTASH_PASSPHRASE`/`ISTASH_CONFIG` are never read from the file), `run.py` (subprocess helpers; `child_env()` strips `ISTASH_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m ips.checker`).
 
 ## Rules the code depends on
 
@@ -32,7 +32,7 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 
 ```
 uv run pytest                                   # everything (~2 min; integration tests need macOS + rclone)
-uv run pytest -m "not integration"              # unit tests only (tests/test_idb.py, < 1 s)
+uv run pytest -m "not integration"              # unit tests only (tests/test_ips.py, < 1 s)
 uv run pytest tests/test_integration.py -k names   # selected tests by name
 uv run ruff check .                             # lint (line length 120)
 ```

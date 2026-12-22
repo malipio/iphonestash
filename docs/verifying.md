@@ -27,7 +27,7 @@ local copy:
 | 3. Mount | Mounted **read-only**, so the check can't change anything | |
 | 4. Contents | The content check (below) | Incomplete or damaged backup, wrong password |
 
-The content check (`idb/checker.py`):
+The content check (`ips/checker.py`):
 - **Completeness:** required files present, `SnapshotState = finished`, correct iPhone; shows device, iOS version and backup date.
 - **Password** (encrypted backups): unlocks the backup's keybag with your **iPhone backup password**. This proves the password you have actually opens the backup, which you'll need for any restore.
 - **Manifest:** decrypts `Manifest.db` (the index of every file in the backup) and runs SQLite's integrity check on it.

@@ -25,4 +25,4 @@ target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B"]
-per-file-ignores = { "idb/checker.py" = ["E702"] }   # one-line report helpers
+per-file-ignores = { "ips/checker.py" = ["E702"] }   # one-line report helpers

@@ -1,4 +1,4 @@
-"""Unit tests for the idb package. Run: uv run pytest -m 'not integration'"""
+"""Unit tests for the ips package. Run: uv run pytest -m 'not integration'"""
 import os
 import tempfile
 import unittest
@@ -6,8 +6,8 @@ from unittest import mock
 
 import json
 
-from idb import config, job, log, names, paths, remote, stream
-from idb.log import Fatal
+from ips import config, job, log, names, paths, remote, stream
+from ips.log import Fatal
 
 U = "FAKE0000-0000000000AABBCC"
 
@@ -136,7 +136,7 @@ class Lock(unittest.TestCase):
 
 class Cleanup(unittest.TestCase):
     def test_failure_discards_unless_upload_pending(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch("idb.job.log"):
+        with tempfile.TemporaryDirectory() as d, mock.patch("ips.job.log"):
             s = config.load({"ISTASH_STAGING": d})
             for pending, survives in ((False, False), (True, True)):
                 stage = os.path.join(d, U)
@@ -222,11 +222,11 @@ class RemoveTree(unittest.TestCase):
             d = os.path.realpath(d)
             os.makedirs(f"{d}/stage/stream.sparsebundle/bands")
             mounts = f"/dev/disk3s5 on / (apfs)\nlocalhost:/x on {d}/stage/stream.sparsebundle (nfs, nodev)\n"
-            with mock.patch("idb.paths.subprocess.run", return_value=mock.Mock(stdout=mounts)), \
-                 mock.patch("idb.log.log"):
+            with mock.patch("ips.paths.subprocess.run", return_value=mock.Mock(stdout=mounts)), \
+                 mock.patch("ips.log.log"):
                 self.assertFalse(paths.remove_tree(f"{d}/stage"))
             self.assertTrue(os.path.isdir(f"{d}/stage/stream.sparsebundle/bands"), "nothing deleted")
-            with mock.patch("idb.paths.subprocess.run", return_value=mock.Mock(stdout="/dev/disk3s5 on / (apfs)\n")):
+            with mock.patch("ips.paths.subprocess.run", return_value=mock.Mock(stdout="/dev/disk3s5 on / (apfs)\n")):
                 self.assertTrue(paths.remove_tree(f"{d}/stage"))
             self.assertFalse(os.path.exists(f"{d}/stage"))
 
@@ -235,9 +235,9 @@ class Power(unittest.TestCase):
     """`hdiutil compact` refuses on battery, so compaction is skipped then."""
 
     def _ps(self, stdout, rc=0):
-        from idb import image
+        from ips import image
         res = mock.Mock(returncode=rc, stdout=stdout)
-        with mock.patch("idb.image.subprocess.run", return_value=res):
+        with mock.patch("ips.image.subprocess.run", return_value=res):
             return image.on_battery()
 
     def test_battery(self):

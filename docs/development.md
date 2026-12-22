@@ -27,7 +27,7 @@ three runs, including a log of every command a test ran; a failure shows the fol
 
 | Area | What it covers |
 |---|---|
-| Unit (27, `tests/test_idb.py`) | Folder names (name + marketing model + UDID, unsafe characters, unknown models, old UDID-only names); config file parsing and priority; rclone exit codes (an unreachable Drive is fatal); locks; clean-up after a failure; battery detection (compaction is skipped on battery) |
+| Unit (27, `tests/test_ips.py`) | Folder names (name + marketing model + UDID, unsafe characters, unknown models, old UDID-only names); config file parsing and priority; rclone exit codes (an unreachable Drive is fatal); locks; clean-up after a failure; battery detection (compaction is skipped on battery) |
 | Backup (6) | First and incremental backup; phone-side failure (Drive unchanged); interrupted upload + `resume`; `mount` refused while an upload is pending; foreign `.incomplete` marker; Ctrl-C mid-backup (exit 130, unmounted, local copy deleted, Drive unchanged); live and stale locks |
 | Import (2) | Unfinished Finder backup refused; unreadable folder; import under a readable name; Finder backup left unchanged; second import refused; image identical to the Finder backup; next backup continues incrementally and takes the phone's name |
 | Verify (2) | Checks before upload; `verify` with password (everything decrypted, databases checked), without password, with a wrong password; unfinished backup **not uploaded**; damaged image on Drive detected; unknown backup |

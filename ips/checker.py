@@ -3,7 +3,7 @@
 
 Used in-process by the tool through run_check(), or on its own from the repository folder.
 
-usage: python3 -m idb.checker BACKUP_DIR [--udid UDID] [--quick] [--sample N|all] [--password-stdin]
+usage: python3 -m ips.checker BACKUP_DIR [--udid UDID] [--quick] [--sample N|all] [--password-stdin]
 
   --quick           only check that the backup is complete (no password needed)
   --sample N|all    number of files to read/decrypt as a content test (default 100)
