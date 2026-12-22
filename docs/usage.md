@@ -109,6 +109,8 @@ During a backup:
 - Keep the iPhone **unlocked**. It may ask for its passcode to allow the backup.
 - The Mac is kept awake with `caffeinate` while the tool runs.
 - Each backup writes a log to `~/Library/Logs/iphone-gdrive-backup/<UDID>-<timestamp>.log`; `import` writes `<UDID>-import-<timestamp>.log`.
+  Each log, and each `backup`, `resume`, `verify` and `import` run on screen, starts with a line like
+  `iphonestash 0.1.0 (Python 3.13.1, macOS 27.2)`: include it when you report a problem.
 
 **Progress.** `backup` and `import` show numbered steps (`[1/5]` … `[5/5]`). Every step that can
 take a while prints a progress line every 10 seconds (every 60 seconds when the output isn't a

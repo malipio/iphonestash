@@ -15,6 +15,7 @@ import time
 import pytest
 
 from conftest import U, file_id, label, make_backup, real_rclone, same_tree
+from ips import __version__
 
 pytestmark = [
     pytest.mark.integration,
@@ -33,8 +34,15 @@ def damage(path, offset, size):
 
 
 # ------------------------------------------------------------------ backup
+def first_lines(world, pattern):
+    return [p.read_text(errors="replace").split("\n", 1)[0] for p in world.logs.glob(pattern)]
+
+
 def test_first_and_incremental_backup(world):
     r = world.run("backup")
+    assert f"  iphonestash {__version__} (Python " in r.out, "version shown at the start of the run"
+    assert [x.startswith(f"iphonestash {__version__} (") for x in first_lines(world, "*.log")] == [True], \
+        "version on the first line of the backup log"
     assert world.folders() == [label("Test iPhone")], "uploaded under a readable name"
     assert "all done" in r and world.clean() and world.same_as_phone()
     r = world.run("backup")
@@ -181,6 +189,9 @@ def test_checks_before_upload_and_verify(world):
     assert "file system check failed" not in r and "all done" in r and world.clean()
 
     r = world.run("verify", "--sample", "all", BACKUP_PASSWORD=ENC)
+    vl = first_lines(world, "*-verify-*.log")
+    assert vl and all(x.startswith(f"iphonestash {__version__} (") for x in vl), \
+        "version on the first line of the verify report"
     assert r.rc == 0, r.out
     for text in ("file system OK", "Manifest.db decrypted", "sample files decrypted correctly",
                  "passed the SQLite integrity check"):
@@ -316,6 +327,7 @@ def test_import_progress(world, plain_finder_backup):
     assert re.search(r"copying: .* of .* \([0-9]+%\)", r.out), "progress while copying"
     assert "0 differences found" in r, "verification result reported"
     assert "[4/5] verifying" in import_logs(world), "import writes a log file"
+    assert f"  iphonestash {__version__} (Python " in import_logs(world), "version in the import log"
 
 
 def test_import_copy_differs(world, plain_finder_backup):

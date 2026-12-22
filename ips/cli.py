@@ -7,7 +7,7 @@ import subprocess
 import sys
 import traceback
 
-from . import __version__, config, device, image, names, paths, remote, workflow
+from . import __version__, about, config, device, image, names, paths, remote, workflow
 from .config import KC_ACCOUNT, KC_SERVICE, Settings
 from .job import Job
 from .log import Fatal, die, human, log
@@ -24,7 +24,7 @@ def size_text(n: int) -> str:
 
 def usage(s: Settings) -> str:
     p = paths.PROG
-    return f"""Back up iPhones into per-device encrypted disk images on Google Drive.
+    return f"""{p} {__version__} — back up iPhones into per-device encrypted disk images on Google Drive.
 
 Usage: {p} <command> [args]      ({p} --version: show the version)
 
@@ -364,6 +364,8 @@ def main(argv=None, prog=None) -> int:
         return 0
     try:
         s = config.load()
+        if cmd in ("backup", "resume", "verify"):     # import logs it itself, once its log file is open
+            log(about())
         if cmd in ("help", "-h", "--help"):
             sys.stdout.write(usage(s))
             return 0

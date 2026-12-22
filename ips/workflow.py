@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import device, image, names, paths, remote, stream
+from . import about, device, image, names, paths, remote, stream
 from .checker import run_check
 from .config import Settings
 from .job import Job
@@ -159,6 +159,7 @@ def _tee_run(cmd, logfile: str, guard=None) -> int:
                                                     stderr=subprocess.STDOUT, env=child_env()) as p:
         if guard is not None:
             guard.proc = p
+        f.write(f"{about()}\n".encode())
         out = sys.stdout.buffer
         for line in p.stdout:
             out.write(line)
@@ -266,6 +267,7 @@ def verify_one(s: Settings, job: Job, udid: str) -> None:
     log("[4/4] backup contents")
     pw = ask_backup_password(f"{mnt}/{udid}")
     with open(vlog, "w", encoding="utf-8") as f:
+        f.write(f"{about()}\n")
         rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stdout, f), password=pw)
     image.detach(mnt)
     job.mnt = ""
@@ -328,6 +330,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
     os.makedirs(s.log_dir, exist_ok=True)
     ilog = f"{s.log_dir}/{udid}-import-{_stamp()}.log"
     tee_stderr(ilog)
+    log(about())
     name = plist_get(f"{src}/Info.plist", "Device Name") or "?"
     model = plist_get(f"{src}/Info.plist", "Product Type") or "?"
     log(f"=== importing backup of {name} ({names.model_name(model)}, {udid}), last backed up "

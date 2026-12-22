@@ -249,3 +249,25 @@ class Power(unittest.TestCase):
     def test_desktop_or_pmset_failure(self):
         self.assertFalse(self._ps("Now drawing from 'AC Power'\n"))
         self.assertFalse(self._ps("", rc=1))
+
+
+class Version(unittest.TestCase):
+    def test_version_switch_and_help(self):
+        import contextlib
+        import io
+
+        import ips
+        from ips import cli
+        for arg in ("--version", "version"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(cli.main([arg], prog="iphonestash"), 0)
+            self.assertEqual(out.getvalue(), f"iphonestash {ips.__version__}\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"ISTASH_CONFIG": "/nonexistent"}):
+            self.assertEqual(cli.main(["help"], prog="iphonestash"), 0)
+        self.assertTrue(out.getvalue().startswith(f"iphonestash {ips.__version__} — "))
+
+    def test_about(self):
+        import ips
+        self.assertRegex(ips.about(), rf"^iphonestash {ips.__version__} \(Python [0-9.]+, macOS [0-9.?]+\)$")
