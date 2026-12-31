@@ -105,7 +105,7 @@ Until step 6 today's rules stay: size on disk differs → WARN; missing, unreada
 - `checker.py`: `depth` instead of `quick`/`sample`; the evidence of §5; a callback per file so the guard can stop it.
 - `crypto.py` (new). `image.fsck(readonly=True)`. `workflow.verify_one`, `verify_local`.
 - `config.py`: `ISTASH_VERIFY_DEPTH`. `cli.py`: `--depth`, `--local`, `check` pointer, help.
-- The run statistics and file history of [compact-spec.md §3](compact-spec.md#3-statistics-and-file-history) ship with this milestone.
+- The run statistics and file history of [compact-spec.md §3](compact-spec.md#3-statistics-and-file-history) ship before this, as milestone 1a1.
 
 ## 9. Tests
 - Integration: a streamed verify passes and leaves nothing behind; each depth runs exactly its parts; no password is

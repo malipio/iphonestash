@@ -71,7 +71,7 @@ Tests: ten runs in a row with the fake iPhone; the last one changes few bands be
 is left; with the reservation made to fail, the backup still succeeds.
 
 ## 3. Statistics and file history
-Both ship with milestone 1a, because data arrives only with each backup and can't be collected afterwards.
+Both ship first, as milestone 1a1, because data arrives only with each backup and can't be collected afterwards.
 
 ### Totals: `stats.jsonl`
 One line per run in `<log_dir>/stats.jsonl`, written just before

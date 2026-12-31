@@ -57,8 +57,10 @@ User documentation: the [README](../../README.md) is the front page; the referen
 ## Milestones
 | # | Milestone | Spec | Done when |
 |---|---|---|---|
-| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for an old iPhone 5 and a big iPhone (117 GB, USB, 34 min); still to do: `verify` of the big iPhone with the backup password, which needs milestone 1a |
-| 1a | Streamed `verify`, false failures, run statistics, file history | streamed-verify, compact §3 | tests pass; evidence from the iPhone 6 backup reviewed and the rules confirmed; `verify` of the big iPhone with the backup password passes on this Mac |
+| 1 | Real-world check of the Python version | python-port §7, streaming §7 | `list`, `verify` and one streamed `backup` against the real remote succeed (backups made by the old `.sh` continue incrementally). 2026-12-20: streamed backups done for an old iPhone 5 and a big iPhone (117 GB, USB, 34 min); still to do: `verify` of the big iPhone with the backup password, which needs milestones 1a2–1a3 |
+| 1a1 | Run statistics and file history | compact §3 | H1 answered; tests pass; one real backup has written both |
+| 1a2 | Streamed `verify` with `--depth` and `--local`, plus the evidence for the false failures; PASS/FAIL rules unchanged | streamed-verify except the rules of §5 | tests pass; the evidence from the iPhone 6 backup is reviewed by the user |
+| 1a3 | PASS/FAIL rules | streamed-verify §5 | the user has confirmed the rules; tests pass; `verify` of the big iPhone with the backup password passes on this Mac |
 | 1b | Streamed `mount`, `mount` list, `unmount -a`, `download --to` | streamed-mount | M1–M2 answered; tests pass |
 | 1c | `restore` command | restore | R1–R3 answered with a test restore to a spare iPhone; tests pass |
 | 1d | Backup information, `list`, `delete` | backup-info | tests pass; `list` shows the backup time of every real backup |
@@ -75,7 +77,10 @@ User documentation: the [README](../../README.md) is the front page; the referen
 | 8 | Re-base the Finder bridge | finder-bridge | spec updated to Python + several remotes, then implemented (R1/R2 answered by the streaming spike: `nfsmount` runs without sudo, hdiutil needs `-o locallocks`; reuse `ips/stream.py`) |
 | 9 | (optional) Spanning | multi-remote §12 | union spike passed; free-space check per upstream |
 
-Order: 1a first (the backup with the false failures exists only on Drive, so it needs the streamed `verify`), then 1b–1g.
+How a milestone is implemented (own session and worktree, review, pull request): [development.md](../development.md#implementing-a-milestone).
+
+Order: 1a1 first (history can't be collected afterwards), then 1a2 (the backup with the false failures exists only on Drive, so it
+needs the streamed `verify`) and 1a3, then 1b–1g. 1b needs only 1a2, so it needn't wait for the decision in 1a3.
 1d2 comes before 1e, because every snapshot keeps the bands a run replaced. 1f needs only 1d, so it can move ahead of 1e. 1c needs a spare iPhone that may be wiped; it doesn't hold up 1d.
 
 Milestone 2 comes before 5 because the multi-remote work rewrites about 40 user-facing messages

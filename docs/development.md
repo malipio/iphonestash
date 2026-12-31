@@ -64,4 +64,22 @@ Drive were made on 2026-12-20: an old iPhone 5 (1 GB; `verify` passed, without t
 and a 117 GB iPhone (9 GiB of changes, 34 min over USB); details are in the
 [streaming spec](design/streaming-spec.md). **Still untested on real data:** `verify` of a large
 backup with the iPhone backup password, which waits for the streamed `verify`
-([milestone 1a](design/MASTER-PLAN.md)).
+([milestones 1a2–1a3](design/MASTER-PLAN.md)).
+
+## Implementing a milestone
+Each milestone of the [master plan](design/MASTER-PLAN.md#milestones) gets its own session, git worktree and pull request.
+Do them one after another, each from the updated `main`: nearly all of them change `workflow.py` and `cli.py`.
+
+1. **Spike first, if the spec has open questions that could change the design.** That is its own session; the answers go into the spec.
+2. **Start:** `claude --worktree m1a1-stats`, with a prompt such as:
+   > Implement milestone 1a1 of docs/design/MASTER-PLAN.md, following "Implementing a milestone" in docs/development.md.
+3. **Implement** the spec with its tests. Update the user documentation, and the status in the spec and the master plan. If the spec
+   turns out to be wrong or unclear, ask instead of deciding silently.
+4. **Check:** `uv run pytest` (all tests, on AC power if compaction is involved) and `uv run ruff check .`.
+5. **Review:** `/code-review high --fix`, then step 4 again.
+6. **Pull request:** what changed, the test results, and a list of the checks that need a real iPhone, Drive or a password.
+   The session never merges.
+7. **The user** does those checks with `./iphonestash` from the worktree, then merges. The session must not run commands that change
+   real backups on Drive, and never asks for passwords.
+
+No real device names, UDIDs or e-mail addresses in code, documentation, commits or pull requests: the repository is published.
