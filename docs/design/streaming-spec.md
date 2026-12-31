@@ -97,5 +97,7 @@ Over USB the upload is now ¾ of the run. Next lever: upload speed (rclone trans
 - `verify` and `mount` streamed read-only, plus a `restore` command: specs
   [streamed-verify-spec.md](streamed-verify-spec.md), [streamed-mount-spec.md](streamed-mount-spec.md) and
   [restore-spec.md](restore-spec.md).
+- Snapshots, `compact`, statistics and streaming the first backup: [snapshots-spec.md](snapshots-spec.md),
+  [compact-spec.md](compact-spec.md).
 - The band list (multi-remote §7) as a cheaper check than the listing.
 - Multi-remote: streaming from SMB/NFS shares can attach the image straight from the share.

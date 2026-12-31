@@ -14,7 +14,8 @@ backup works.
 - G2. No full download first: it reads the backup over the read-only stream (streamed mount).
 - G3. Nothing it does can reach Drive. Drive and the Mac are clean afterwards, whatever happens.
 - G4. Hard to run by mistake: restoring replaces everything on the target iPhone.
-- G5. Never touch `~/Library/Application Support/MobileSync` (Finder restore stays with the Finder
+- G5. After milestone 1e, `--snapshot N` restores an older version ([snapshots-spec.md](snapshots-spec.md)).
+- G6. Never touch `~/Library/Application Support/MobileSync` (Finder restore stays with the Finder
   bridge, milestone 8).
 
 ## 3. How it works

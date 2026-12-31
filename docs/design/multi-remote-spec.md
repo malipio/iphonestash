@@ -250,7 +250,7 @@ Manual: one real backup to an rclone `smb` remote on the NAS, seeded from the Dr
 ## 15. Open questions
 - ~~Tool name~~: decided on 2026-12-21, `iphonestash` (see MASTER-PLAN). The config path and Keychain
   item keep the old name.
-- A `remove NAME@remote` command to delete an old copy, refusing the only or newest copy without
-  `ISTASH_FORCE=1`?
+- ~~A `remove NAME@remote` command~~: settled on 2026-12-30 as `delete` ([backup-info-spec.md](backup-info-spec.md)),
+  here `delete NAME@remote`. Still open: refuse the only or newest copy without `ISTASH_FORCE=1`?
 - Ship §6a and §7 together with the switch, or later? (Proposed: §6a with the switch, because NFS
   is unsafe without it; §7 right after.)
