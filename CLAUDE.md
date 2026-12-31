@@ -17,7 +17,7 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 
 ## ips/ layout
 
-`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `stream.py` (rclone NFS mount with a write-holding cache, dirty-band collection, disk guard, clean-up of stale mounts), `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `ISTASH_PASSPHRASE`/`ISTASH_CONFIG` are never read from the file), `run.py` (subprocess helpers; `child_env()` strips `ISTASH_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m ips.checker`).
+`cli.py` (commands, argument parsing, exit codes) → `workflow.py` (backup / verify / import of one device) built on `stream.py` (rclone NFS mount with a write-holding cache, dirty-band collection, disk guard, clean-up of stale mounts), `remote.py` (rclone: listing, lookup, `.incomplete` markers, download/upload), `image.py` (hdiutil: create/attach/detach/compact/fsck; passphrase goes through stdin, never argv), `device.py` (libimobiledevice), `job.py` (per-device lock, clean-up on exit or signal, progress ticker thread), `names.py` (Drive folder names), `config.py` (env > config file > defaults; `ISTASH_PASSPHRASE`/`ISTASH_CONFIG` are never read from the file), `stats.py` (run totals in `<log_dir>/stats.jsonl`, file history inside the image), `run.py` (subprocess helpers; `child_env()` strips `ISTASH_PASSPHRASE`/`BACKUP_PASSWORD` from child processes), `checker.py` (backup content checker, used in-process via `run_check()` and standalone as `python3 -m ips.checker`).
 
 ## Rules the code depends on
 
@@ -25,6 +25,7 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 - An interrupted upload keeps the local image with a `pending-upload` marker and leaves `<UDID>.incomplete` on Drive. `backup`/`resume` finish it first, and `mount` refuses to run while it's pending.
 - A Drive that can't be reached is a fatal error. It must never be treated as "no backup yet".
 - Drive folder names look like `<device name> (<marketing model>) [<UDID>].sparsebundle`, and the UDID inside the brackets is the key. Old `<UDID>.sparsebundle` names are still recognised and renamed. Two folders for one UDID cause a refusal. Users can match a backup by any case-insensitive part of its name.
+- Statistics (`stats.py`) never fail a backup. The IDs of backed-up files (hashes of domain and path) aren't anonymous: they go only into the history inside the encrypted image, never into `stats.jsonl`, logs or error messages (so no `str(e)` of an `OSError` there).
 - The tool never touches `~/Library/Application Support/MobileSync`.
 - Streamed runs: rclone must never upload by itself (`--vfs-write-back 87600h`); its cache is deleted before every mount. While a stream mount is up, the staging folder contains a live view of Drive, and deletions there reach Drive at once: delete staging folders only with `paths.remove_tree()` (it refuses if anything is mounted inside), and `Job.take_lock()` clears stale stream mounts/rclone from crashed runs first.
 - Streamed runs don't need more disk than the bands they change: a watcher stops the backup when free space falls under `ISTASH_STREAM_RESERVE`; that failure, like any other before the upload, leaves Drive unchanged.
@@ -32,7 +33,7 @@ A macOS-only tool that backs up iPhones to Google Drive (via rclone) without kee
 ## Testing and lint
 
 ```
-uv run pytest                                   # everything (~2 min; integration tests need macOS + rclone)
+uv run pytest                                   # everything (~4 min; integration tests need macOS + rclone)
 uv run pytest -m "not integration"              # unit tests only (tests/test_ips.py, < 1 s)
 uv run pytest tests/test_integration.py -k names   # selected tests by name
 uv run ruff check .                             # lint (line length 120)

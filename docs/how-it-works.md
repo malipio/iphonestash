@@ -65,7 +65,23 @@ For each connected iPhone:
      of a downloaded image). rclone checks each uploaded file with MD5.
    - Delete the local copy.
 
-What the tool does not do:
+## Statistics and file history
+
+To find out what makes uploads large, each successful run records two things. If either can't be written, the log
+says so and the backup goes on.
+
+- **Totals**, one line per run in `~/Library/Logs/iphone-gdrive-backup/stats.jsonl` on this Mac, written just before the upload:
+  start time, version, UDID, kind of run (`stream`, `download`, `first`, `import`), duration up to the upload, files and bytes
+  received, numbers of the new and rewritten bands, band size, bytes to upload, image size and the space used inside it.
+  `gaps_reserved` is always 0 for now. The file holds no names or IDs of backed-up files. You can delete it at any time.
+- **File history**, one small file per `backup` in `.iphonestash/history/` at the top of the encrypted image: which files were new,
+  replaced or deleted, with their old and new sizes. Files are identified by their name in the backup, a hash of the app's domain
+  and the path. These hashes can be matched to known files, so they are kept only inside the encryption and never logged.
+  The backup folder itself isn't touched. An `import` writes no history; it starts with the next `backup`.
+
+For this the backup's files are listed before and after each backup. The log shows how long each listing took.
+
+## What the tool does not do
 
 - It **never touches** `~/Library/Application Support/MobileSync`, so it doesn't need Full Disk Access.
 - It never puts the image passphrase on the command line. The passphrase goes to `hdiutil` through stdin.

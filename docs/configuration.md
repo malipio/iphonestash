@@ -27,7 +27,7 @@ ISTASH_VERIFY_SAMPLE="200"
 | `ISTASH_REMOTE` | `gdrive` | rclone remote name. Set by `init`. |
 | `ISTASH_REMOTE_DIR` | `iPhoneBackups` | Folder on Google Drive. |
 | `ISTASH_STAGING` | `~/Library/Caches/iphone-gdrive-backup` | Where the temporary local image is kept during a run. Point it at an external disk if the internal one is short on space. |
-| `ISTASH_LOG_DIR` | `~/Library/Logs/iphone-gdrive-backup` | Backup logs. |
+| `ISTASH_LOG_DIR` | `~/Library/Logs/iphone-gdrive-backup` | Backup logs, and the run statistics (`stats.jsonl`). |
 | `ISTASH_MODE` | `stream` | `stream` = attach the image streamed from Drive and upload only the changed bands. `download` = download the whole image first (needs its full size on disk; compacts it). |
 | `ISTASH_STREAM_LIMIT` | `32G` | Streamed runs: soft limit for local disk use. Above it the run warns once and goes on. Also caps rclone's cache of bands that were only read. |
 | `ISTASH_STREAM_RESERVE` | `2G` | Streamed runs: free space that is never used. A run refuses to start with less, and stops cleanly (nothing uploaded, Drive unchanged) if free space falls under it. |

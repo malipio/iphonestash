@@ -16,6 +16,7 @@ from .config import Settings
 from .job import Job
 from .log import Tee, die, human, log
 from .run import child_env, run
+from .stats import RunStats
 
 
 def plist_get(path: str, key: str):
@@ -99,11 +100,13 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     existing = remote.find_remote(s, udid)
     if existing and existing != rname:
         remote.rename_remote(s, existing, rname)    # phone renamed, or an older UDID-only folder
+    stats = RunStats(s, udid, s.mode if existing else "first")
     if existing and s.mode == "stream":
-        _backup_streamed(s, job, udid, rname, name, net)
+        _backup_streamed(s, job, udid, rname, name, net, stats)
         return
     if existing:
         remote.download(s, udid, rname)
+        stats.before_attach(img)
     else:
         device.check_space(s, udid, 0)
         log("no backup on Drive yet — creating a new encrypted image")
@@ -111,6 +114,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
         image.create(s, img, names.clean_label(name))
     job.mnt = mnt
     image.attach(s, img, mnt)
+    stats.attached(job, img, mnt)
 
     # 2. backup
     os.makedirs(s.log_dir, exist_ok=True)
@@ -121,6 +125,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
         succeeded = "Backup Successful" in f.read()
     if rc != 0 or not succeeded:
         die(f"backup failed (exit {rc}) — Google Drive still holds the previous backup. See {blog}")
+    stats.backed_up(job, mnt)
 
     # 2b. check the new backup is complete before it can replace the one on Drive
     if s.check == "1":
@@ -145,6 +150,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
         if not job.progress("checking the file system", image.fsck, s, img, f"{blog}.fsck", job):
             die(f"the image file system check failed — NOT uploaded; Google Drive keeps the previous backup. "
                 f"See {blog}.fsck")
+    stats.save_local()
     job.discard = ""
     log("[5/5] uploading changes to Google Drive")
     remote.upload(s, udid, rname)
@@ -169,7 +175,8 @@ def _tee_run(cmd, logfile: str, guard=None) -> int:
         return p.wait()
 
 
-def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, net: list) -> None:
+def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, net: list,
+                     stats: RunStats) -> None:
     """Back up into the image on Drive through a stream mount; upload only the changed bands.
     Step 1 of backup_device (lock, pending upload, markers, renaming) is already done."""
     mnt, bands = paths.mnt_path(s, udid), paths.pending_bands(s, udid)
@@ -184,6 +191,7 @@ def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, ne
     guard = st.guard = stream.DiskGuard(s, st.cache).start()
     job.mnt = mnt
     image.attach(s, st.mp, mnt)
+    stats.attached(job, st.mp, mnt)
     guard.fail_if_tripped()
 
     log(f"[2/5] backing up the iPhone — keep it unlocked; it may ask for its passcode. Log: {blog}")
@@ -194,6 +202,7 @@ def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, ne
         succeeded = "Backup Successful" in f.read()
     if rc != 0 or not succeeded:
         die(f"backup failed (exit {rc}) — Google Drive still holds the previous backup. See {blog}")
+    stats.backed_up(job, mnt)
 
     if s.check == "1":
         log("[3/5] checking the new backup")
@@ -215,6 +224,7 @@ def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, ne
         die("the backup on Drive changed during this run (another Mac, or a manual change?) — nothing "
             f"uploaded. Run '{paths.PROG} verify {udid}' before the next backup.")
     count, size = st.collect(bands)
+    stats.save_streamed(before, bands)
     # job.discard stays: a failure before the upload has written its pending-upload marker still
     # deletes everything; after that, the marker keeps the bands for 'resume'
     if count == 0:
@@ -339,6 +349,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
     if os.path.basename(src) != udid:
         log(f"note: folder name '{os.path.basename(src)}' differs from UDID {udid} (normal for a renamed copy)")
 
+    stats = RunStats(s, udid, "import")
     log("[1/5] checking the Finder backup")
     if check_backup(s, src, udid, sys.stderr, quick=True) != 0:
         die(f"{src} failed the backup check — not imported")
@@ -370,6 +381,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
     image.create(s, img, names.clean_label(name))
     job.mnt = mnt
     image.attach(s, img, mnt)
+    stats.attached(job, img, mnt)
     log(f"[3/5] copying {human(nbytes)} into the image")
     base = device.used_bytes(mnt)
     job.progress("copying", run, ["ditto", src, f"{mnt}/{udid}"],
@@ -377,8 +389,10 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
     log("[4/5] verifying the copy (checksum of every file on both sides)")
     if verify_copy(s, src, f"{mnt}/{udid}") != 0:
         die(f"the copy differs from the source — nothing was uploaded. See {ilog}")
+    stats.backed_up(job, mnt)
     image.detach(mnt)
     job.mnt = ""
+    stats.save_local()
     job.discard = ""
     log("[5/5] uploading to Google Drive")
     remote.upload(s, udid, rname)

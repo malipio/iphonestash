@@ -6,7 +6,7 @@ from unittest import mock
 
 import json
 
-from ips import config, job, log, names, paths, remote, stream
+from ips import config, job, log, names, paths, remote, stats, stream
 from ips.log import Fatal
 
 U = "FAKE0000-0000000000AABBCC"
@@ -214,6 +214,51 @@ class StreamCache(unittest.TestCase):
             self.assertEqual(stream.find_root(d, "A [x].sparsebundle"), f"{d}/gdrive/iPhoneBackups/A [x].sparsebundle")
             with mock.patch.object(log, "log"), self.assertRaises(Fatal):
                 stream.find_root(d, "B.sparsebundle")
+
+
+class Stats(unittest.TestCase):
+    H = "ab" + "0" * 38
+
+    def test_compare(self):
+        old = {"same": (1, 10, 5), f"ab/{self.H}": (7, 11, 5), "gone": (3, 12, 5), "in-place": (4, 13, 5)}
+        new = {"same": (1, 10, 5), f"ab/{self.H}": (7, 99, 5), "added": (0, 14, 6), "in-place": (4, 13, 6)}
+        self.assertEqual(stats.compare(old, new), [
+            {"id": self.H, "old": 7, "new": 7}, {"id": "added", "old": None, "new": 0},
+            {"id": "gone", "old": 3, "new": None}, {"id": "in-place", "old": 4, "new": 4}])
+
+    def test_file_id(self):
+        self.assertEqual(stats.file_id(f"ab/{self.H}"), self.H)
+        self.assertEqual(stats.file_id("Manifest.db"), "Manifest.db")
+        self.assertEqual(stats.file_id(f"Snapshot/ab/{self.H}"), f"Snapshot/ab/{self.H}")
+
+    def test_band_numbers(self):
+        self.assertEqual(stats.band_numbers(["bands/7a7", "bands/3", "token", "Info.plist", "bands/._3"]), [3, 1959])
+
+    def test_list_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(stats.list_files(f"{d}/none"), {})
+            os.makedirs(f"{d}/ab")
+            for name in ("ab/x", "y"):
+                with open(f"{d}/{name}", "w") as f:
+                    f.write(name)
+            self.assertEqual({p: v[0] for p, v in stats.list_files(d).items()}, {"ab/x": 4, "y": 1})
+
+    def test_errors_never_escape_and_never_name_a_file(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(stats, "log") as logged:
+            rs = stats.RunStats(mock.Mock(log_dir=f"{d}/logs"), U, "stream")
+            job_ = mock.Mock(stream=None)
+            job_.progress.side_effect = PermissionError(13, "Permission denied", f"{d}/ab/{self.H}")
+            rs.attached(job_, d, d)
+            job_.progress.side_effect = None
+            job_.progress.return_value = {"y": (1, 2, 3)}
+            rs.backed_up(job_, d)
+            rs.save_streamed([], f"{d}/none")
+            text = "\n".join(c.args[0] for c in logged.call_args_list)
+            self.assertIn("could not list the files of the backup (PermissionError: Permission denied)", text)
+            self.assertNotIn(self.H, text)
+            self.assertFalse(os.path.exists(f"{d}/.iphonestash"), "unknown changes: no history")
+            with open(f"{d}/logs/stats.jsonl") as f:
+                self.assertIsNone(json.loads(f.read())["files_received"])
 
 
 class RemoveTree(unittest.TestCase):

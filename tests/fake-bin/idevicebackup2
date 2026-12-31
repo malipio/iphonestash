@@ -3,7 +3,11 @@
 
 FAKE_FAIL=1 fails, FAKE_SLEEP=N waits first (to test Ctrl-C), FAKE_ENC=PASSWORD encrypts,
 FAKE_UNFINISHED=1 leaves SnapshotState = new, FAKE_NAME / FAKE_FILES shape the backup.
+FAKE_CHANGE=1 keeps the existing backup and changes a few files: one new, one replaced with the same
+size, one deleted, Status.plist rewritten in place. FAKE_BLOCK_HISTORY=1 puts a file where the file history's
+folder belongs, so that it can't be written.
 """
+import hashlib
 import os
 import shutil
 import subprocess
@@ -18,14 +22,43 @@ if env("FAKE_FAIL") == "1":
     sys.exit(1)
 print("Incremental backup mode." if os.path.isfile(f"{d}/Status.plist") else "Full backup mode.", flush=True)
 time.sleep(float(env("FAKE_SLEEP", "0")))
+
+
+def backed_up(domain_path):
+    name = hashlib.sha1(domain_path.encode()).hexdigest()
+    return os.path.join(d, name[:2], name)
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def change_some():
+    replaced = backed_up("CameraRollDomain-Media/DCIM/IMG_2.HEIC")
+    write(f"{replaced}.new", os.urandom(os.path.getsize(replaced)))
+    os.replace(f"{replaced}.new", replaced)
+    os.remove(backed_up("CameraRollDomain-Media/DCIM/IMG_6.HEIC"))
+    write(backed_up("CameraRollDomain-Media/DCIM/NEW.HEIC"), os.urandom(12345))
+    with open(f"{d}/Status.plist", "r+b") as f:
+        data = f.read()
+        f.seek(0)
+        f.write(data)
+
+
 cmd = [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "make_backup.py"),
        d, udid, "--files", env("FAKE_FILES", "40"), "--name", env("FAKE_NAME", "Test iPhone")]
 if env("FAKE_ENC"):
     cmd += ["--encrypt", env("FAKE_ENC")]
 if env("FAKE_UNFINISHED"):
     cmd += ["--unfinished"]
-if subprocess.run(cmd).returncode:
+if env("FAKE_CHANGE") == "1":
+    change_some()
+elif subprocess.run(cmd).returncode:
     sys.exit(1)
+if env("FAKE_BLOCK_HISTORY") == "1":
+    write(os.path.join(sys.argv[-1], ".iphonestash"), b"")
 shutil.rmtree(ref, ignore_errors=True)
 shutil.copytree(d, ref, symlinks=True)
 print("Backup Successful.")
