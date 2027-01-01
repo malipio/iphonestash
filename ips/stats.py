@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import fcntl
 import gzip
 import json
 import os
@@ -93,6 +94,20 @@ def _reason(e: Exception) -> str:
     """What went wrong, without str(e): it may name a file of the backup."""
     text = getattr(e, "strerror", None)
     return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
+def _append_line(path: str, text: str) -> None:
+    """Append the whole line or nothing: a partial one would also spoil the line of the next run."""
+    data = (text + "\n").encode()
+    with open(path, "ab", buffering=0) as f:
+        fcntl.flock(f, fcntl.LOCK_EX)                       # backups of two iPhones can run at once
+        size = os.fstat(f.fileno()).st_size
+        try:
+            while data:
+                data = data[f.write(data):]
+        except BaseException:
+            os.ftruncate(f.fileno(), size)
+            raise
 
 
 class RunStats:
@@ -192,5 +207,4 @@ class RunStats:
             "image_bytes": image_bytes, "used_bytes": self.used,
         }
         os.makedirs(self.s.log_dir, exist_ok=True)
-        with open(os.path.join(self.s.log_dir, "stats.jsonl"), "a", encoding="utf-8") as f:
-            f.write(json.dumps(line) + "\n")
+        _append_line(os.path.join(self.s.log_dir, "stats.jsonl"), json.dumps(line))

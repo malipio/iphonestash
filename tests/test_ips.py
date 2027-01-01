@@ -1,5 +1,6 @@
 """Unit tests for the ips package. Run: uv run pytest -m 'not integration'"""
 import os
+import resource
 import tempfile
 import unittest
 from unittest import mock
@@ -242,6 +243,21 @@ class Stats(unittest.TestCase):
                 with open(f"{d}/{name}", "w") as f:
                     f.write(name)
             self.assertEqual({p: v[0] for p, v in stats.list_files(d).items()}, {"ab/x": 4, "y": 1})
+
+    def test_partial_line_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = f"{d}/stats.jsonl"
+            stats._append_line(path, '{"run": 1}')
+            old = resource.getrlimit(resource.RLIMIT_FSIZE)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (100, old[1]))    # like a disk that fills up mid-line
+            try:
+                with self.assertRaises(OSError):
+                    stats._append_line(path, "x" * 1000)
+            finally:
+                resource.setrlimit(resource.RLIMIT_FSIZE, old)
+            stats._append_line(path, '{"run": 3}')
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual([json.loads(x)["run"] for x in f], [1, 3])
 
     def test_errors_never_escape_and_never_name_a_file(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(stats, "log") as logged:
