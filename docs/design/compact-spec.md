@@ -1,6 +1,6 @@
 # Fewer changed bands, reclaiming space, and streaming the first backup
 
-**Status:** spec (2026-12-30); §2 spike done, gap reservation approved, B4–B5 to check first; §3 implemented 2026-12-31 (`ips/stats.py`), H1 still open; §5 approved, needs a spike (F1–F3) · **Component:** `cli.cmd_compact`, `workflow.py`, new
+**Status:** spec (2026-12-30); §2 spike done, gap reservation approved, B4–B5 to check first; §3 implemented 2026-12-31 (`ips/stats.py`), H1 answered 2027-01-02; §5 approved, needs a spike (F1–F3) · **Component:** `cli.cmd_compact`, `workflow.py`, new
 `ips/stats.py` · **Depends on:** [backup-info-spec.md](backup-info-spec.md)
 
 ## 1. Problem
@@ -111,6 +111,15 @@ A failure to write either one is logged and never fails a backup.
 | # | To find out | If not acceptable |
 |---|---|---|
 | H1 | How long do the two listings take over the stream for a big iPhone, and what do they fetch? | only the listing after the backup: files whose creation time is after the start of the run (no deletions, no old sizes) |
+
+**H1 answered 2027-01-02: both listings stay.** Streamed backups of real iPhones:
+
+| iPhone | Files | Listing before the backup | Listing after it | Run up to the upload |
+|---|---|---|---|---|
+| big iPhone | 166,641 → 167,624 | 37.0 s, 106 MB fetched | 0.4 s, nothing fetched | 696 s |
+| old iPhone 5 | 1,876 → 1,807 | under 0.1 s, 1 MB fetched | under 0.1 s, nothing fetched | 207 s |
+
+The listings take about 5% of the big iPhone's time before the upload. In return, the history has the deletions and old sizes.
 
 Tests: the history of a run equals the known changes of the fake iPhone (new, replaced with the same size, deleted); no ID appears in
 `stats.jsonl` or the logs we write; a history that can't be written doesn't fail the backup; a failed run adds none.
