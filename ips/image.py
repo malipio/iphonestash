@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import subprocess
 import time
 
@@ -40,6 +41,12 @@ def create(s: Settings, path: str, volname: str) -> None:
     hdiutil(load_pass(s), "create", "-type", "SPARSEBUNDLE", "-fs", "HFS+J", "-size", s.image_size,
             "-volname", volname, "-encryption", "AES-256",
             "-imagekey", f"sparse-band-size={s.band_mb * 2048}", path, capture=True)
+
+
+def band_bytes(path: str) -> int:
+    """Band size of an existing image (ISTASH_BAND_MB only applies to new ones)."""
+    with open(os.path.join(path, "Info.plist"), "rb") as f:
+        return int(plistlib.load(f)["band-size"])
 
 
 def attach(s: Settings, path: str, mnt: str, readonly: bool = False) -> None:

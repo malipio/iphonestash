@@ -1,8 +1,10 @@
 """Integration tests: the real tool against fake iPhone tools, real disk images and a local rclone
-remote standing in for Google Drive (see conftest.py). macOS only; about 2–3 minutes in all.
+remote standing in for Google Drive (see conftest.py). macOS only; about 3 minutes in all.
 
 Run: uv run pytest -m integration            (or: uv run pytest tests/test_integration.py -k names)
 """
+import gzip
+import json
 import os
 import plistlib
 import re
@@ -15,7 +17,7 @@ import time
 import pytest
 
 from conftest import U, file_id, label, make_backup, real_rclone, same_tree
-from ips import __version__
+from ips import __version__, stats
 
 pytestmark = [
     pytest.mark.integration,
@@ -149,6 +151,99 @@ def test_locks(world):
     assert "all done" in r and world.clean(), "stale lock taken over"
 
 
+# ------------------------------------------------------------------ statistics and file history
+def histories(world):
+    """The file histories in the backup on the fake Drive, oldest first: [(first line, {id: (old, new)})]."""
+    world.run("mount", U)
+    try:
+        found = []
+        for p in sorted((world.stage / U / "mnt" / stats.HISTORY_DIR).glob("*.jsonl.gz")):
+            head, *rows = [json.loads(x) for x in gzip.decompress(p.read_bytes()).splitlines()]
+            found.append((head, {r["id"]: (r["old"], r["new"]) for r in rows}))
+        return found
+    finally:
+        world.run("unmount", U)
+
+
+def totals(world):
+    return [json.loads(x) for x in (world.logs / "stats.jsonl").read_text().splitlines()]
+
+
+def sizes(folder):
+    return {p.name: p.stat().st_size for p in folder.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("mode", ["stream", "download"])
+def test_history_and_totals(world, mode):
+    r = world.run("backup")
+    first = sizes(world.ref / U)
+    r2 = world.run("backup", ISTASH_MODE=mode, FAKE_CHANGE="1")
+    assert "all done" in r2 and "WARNING: could not" not in r.out + r2.out, r2.out
+    assert len(re.findall(r"listed \d+ files of the backup in \d+\.\ds", r2.out)) == 2, "both listings are timed"
+    assert ("fetched" in r2) == (mode == "stream")
+
+    replaced, deleted, new = (file_id(f"CameraRollDomain-Media/DCIM/{n}.HEIC") for n in ("IMG_2", "IMG_6", "NEW"))
+    (head1, files1), (head2, files2) = histories(world)
+    assert head1 == {"format": 1, "version": __version__, "kind": "first", "band_bytes": 8 << 20}
+    assert head2 == {**head1, "kind": mode}
+    assert files1 == {i: (None, n) for i, n in first.items()}, "first backup: every file is new"
+    assert files2 == {replaced: (first[replaced], first[replaced]), deleted: (first[deleted], None),
+                      new: (None, 12345), "Status.plist": (first["Status.plist"],) * 2}
+
+    t1, t2 = totals(world)
+    assert (t1["kind"], t2["kind"]) == ("first", mode) and t1["udid"] == t2["udid"] == U
+    assert (t1["files_received"], t1["bytes_received"]) == (len(first), sum(first.values()))
+    assert (t2["files_received"], t2["bytes_received"]) == (3, 12345 + first[replaced] + first["Status.plist"])
+    assert t1["bands_new"] and not t1["bands_rewritten"] and t1["upload_bytes"] == t1["image_bytes"]
+    assert t2["bands_rewritten"] and set(t2["bands_rewritten"]) <= set(t1["bands_new"])
+    assert not set(t2["bands_new"]) & set(t1["bands_new"])
+    assert 0 < t2["upload_bytes"] <= t2["image_bytes"] and t2["used_bytes"] > 0 and t2["gaps_reserved"] == 0
+    on_drive = world.drive / label("Test iPhone")
+    assert t2["image_bytes"] == sum(p.stat().st_size for p in on_drive.rglob("*") if p.is_file())
+    if mode == "stream":                                # compacting may drop bands in download mode
+        assert set(t1["bands_new"] + t2["bands_new"]) == {int(b, 16) for b in world.band_times()}
+
+    ids = [i for i in {**files1, **files2} if re.fullmatch("[0-9a-f]{40}", i)]
+    text = r.out + r2.out + "".join(p.read_text(errors="replace") for p in world.logs.iterdir())
+    assert ids and not [i for i in ids if i in text], "no file ID outside the encrypted image"
+    assert world.clean()
+
+
+def test_history_or_totals_not_writable(world):
+    r = world.run("backup", FAKE_BLOCK_HISTORY="1")
+    assert "could not write the file history (" in r and "all done" in r and world.clean(), r.out
+    assert len(totals(world)) == 1, "the totals are still written"
+    (world.logs / "stats.jsonl").unlink()
+    (world.logs / "stats.jsonl").mkdir()
+    r = world.run("backup")
+    assert "could not write the run statistics (" in r and "all done" in r, r.out
+    assert world.clean() and world.same_as_phone()
+
+
+def test_failed_runs_leave_no_history(world):
+    world.run("backup")
+    world.run("backup", FAKE_FAIL="1")
+    world.run("backup", FAKE_UNFINISHED="1")            # fails its check, after its history was written
+    assert len(histories(world)) == 1 and len(totals(world)) == 1 and world.clean()
+
+
+def test_listing_keeps_access_times(tmp_path):
+    """Otherwise listing a backup would change bands of the image."""
+    img, mnt = tmp_path / "t.dmg", tmp_path / "mnt"
+    subprocess.run(["hdiutil", "create", "-size", "10m", "-fs", "HFS+", "-volname", "t", img], check=True,
+                   capture_output=True)
+    subprocess.run(["hdiutil", "attach", "-nobrowse", "-mountpoint", mnt, img], check=True, capture_output=True)
+    try:
+        (mnt / "u" / "ab").mkdir(parents=True)
+        (mnt / "u" / "ab" / "x").write_bytes(b"123")
+        os.utime(mnt / "u" / "ab", (1e9, 1e9))
+        files = stats.list_files(str(mnt / "u"))
+        assert {p: v[0] for p, v in files.items()} == {"ab/x": 3}
+        assert (mnt / "u" / "ab").stat().st_atime == 1e9
+    finally:
+        subprocess.run(["hdiutil", "detach", "-force", mnt], capture_output=True)
+
+
 # ------------------------------------------------------------------ import
 @pytest.fixture
 def finder_backup(world):
@@ -178,6 +273,9 @@ def test_import_then_backup_continues(world, finder_backup):
     world.run("unmount", "Finder")
     r = world.run("backup")
     assert "Incremental backup mode" in r, "next backup continues incrementally"
+    assert [t["kind"] for t in totals(world)] == ["import", "stream"]
+    assert totals(world)[0]["files_received"] == len(src)
+    assert [head["kind"] for head, _ in histories(world)] == ["stream"], "import starts an empty history"
     assert world.folders() == [label("Test iPhone")], "folder takes the phone's name"
     assert world.clean() and world.same_as_phone()
 

@@ -113,6 +113,8 @@ During a backup:
 - Each backup writes a log to `~/Library/Logs/iphone-gdrive-backup/<UDID>-<timestamp>.log`; `import` writes `<UDID>-import-<timestamp>.log`.
   Each log, and each `backup`, `resume`, `verify` and `import` run on screen, starts with a line like
   `iphonestash 0.1.0 (Python 3.13.1, macOS 27.2)`: include it when you report a problem.
+- Each successful `backup` and `import` also records [statistics](how-it-works.md#statistics-and-file-history): totals in
+  `stats.jsonl` next to the logs and, for `backup`, the list of changed files inside the encrypted image.
 
 **Progress.** `backup` and `import` show numbered steps (`[1/5]` … `[5/5]`). Every step that can
 take a while prints a progress line every 10 seconds (every 60 seconds when the output isn't a

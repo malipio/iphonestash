@@ -193,6 +193,10 @@ class Stream:
         except OSError:
             pass
 
+    def cached_bytes(self) -> int:
+        """Local disk space used by the cache (what was fetched plus what was written)."""
+        return _cache_bytes(self.cache)
+
     def collect(self, dest: str) -> tuple:
         """Move the changed files out of the stopped cache into dest. Returns (count, bytes)."""
         if self.proc and self.proc.poll() is None:

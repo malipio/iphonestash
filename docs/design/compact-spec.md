@@ -1,6 +1,6 @@
 # Fewer changed bands, reclaiming space, and streaming the first backup
 
-**Status:** spec (2026-12-30); §2 spike done, gap reservation approved, B4–B5 to check first; §3 history approved; §5 approved, needs a spike (F1–F3) · **Component:** `cli.cmd_compact`, `workflow.py`, new
+**Status:** spec (2026-12-30); §2 spike done, gap reservation approved, B4–B5 to check first; §3 implemented 2026-12-31 (`ips/stats.py`), H1 answered 2027-01-02; §5 approved, needs a spike (F1–F3) · **Component:** `cli.cmd_compact`, `workflow.py`, new
 `ips/stats.py` · **Depends on:** [backup-info-spec.md](backup-info-spec.md)
 
 ## 1. Problem
@@ -78,6 +78,10 @@ One line per run in `<log_dir>/stats.jsonl`, written just before
 the upload: time, version, UDID, kind of run, duration, files received, bands new and rewritten
 with their numbers, band size, gaps reserved, bytes to upload, image size, space used inside it. It is plain text on this Mac, so it
 holds no file IDs, file names or app names.
+- Band numbers are decimal. `kind` is `stream`, `download`, `first` (a new image) or `import`. A number that couldn't be found out is
+  `null`. `gaps_reserved` is 0 until §2 is implemented.
+- `time` is the start of the run, and `duration_secs` ends where the upload starts. A failed run writes no line. An interrupted upload has
+  its line already, so `resume` adds none.
 
 ### Which files changed: inside the encrypted image
 One file per run, `.iphonestash/history/<UTC time>.jsonl.gz`, at the top of the volume next to the `<UDID>` folder:
@@ -88,7 +92,11 @@ One file per run, `.iphonestash/history/<UTC time>.jsonl.gz`, at the top of the 
 
 How:
 1. After attaching, list the backup folder: name, size, inode. After the backup, list it again and compare. A replaced file has a
-   new inode even when its size is the same.
+   new inode even when its size is the same. The modification time is compared too: `idevicebackup2` may rewrite a file such as
+   `Info.plist` in place, with the same inode.
+   - Listing a folder updates its access time, which changed 4 more bands of 1 MB in a test with 20,480 files. The listing turns that off
+     for its thread (`setiopolicy_np`).
+   - Each listing logs its duration and how much rclone's cache grew (H1).
 2. Write the history before `.filler` is deleted (§2), or it would land in an old gap and change one more band.
 
 - It travels with the backup, works from any Mac, and a failed run leaves nothing behind. All of it is kept.
@@ -103,6 +111,15 @@ A failure to write either one is logged and never fails a backup.
 | # | To find out | If not acceptable |
 |---|---|---|
 | H1 | How long do the two listings take over the stream for a big iPhone, and what do they fetch? | only the listing after the backup: files whose creation time is after the start of the run (no deletions, no old sizes) |
+
+**H1 answered 2027-01-02: both listings stay.** Streamed backups of real iPhones:
+
+| iPhone | Files | Listing before the backup | Listing after it | Run up to the upload |
+|---|---|---|---|---|
+| big iPhone | 166,641 → 167,624 | 37.0 s, 106 MB fetched | 0.4 s, nothing fetched | 696 s |
+| old iPhone 5 | 1,876 → 1,807 | under 0.1 s, 1 MB fetched | under 0.1 s, nothing fetched | 207 s |
+
+The listings take about 5% of the big iPhone's time before the upload. In return, the history has the deletions and old sizes.
 
 Tests: the history of a run equals the known changes of the fake iPhone (new, replaced with the same size, deleted); no ID appears in
 `stats.jsonl` or the logs we write; a history that can't be written doesn't fail the backup; a failed run adds none.
