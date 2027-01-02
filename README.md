@@ -23,8 +23,8 @@ local copy or corrupt it. iphonestash keeps each iPhone's backup in an encrypted
   in your login Keychain and never appears on a command line.
 - **Checked before upload:** each new backup must be complete and pass a file system check, or
   nothing is uploaded.
-- **`verify`:** opens a stored backup and checks it deeply: MD5 of every band, the file system,
-  your iPhone backup password, the manifest, and a sample of decrypted files.
+- **`verify`:** opens a stored backup on the remote and checks it deeply: the file system, your iPhone
+  backup password, the manifest, every file decrypted, and the MD5 of every band.
 - **`import`:** moves an existing Finder backup to the remote, and later backups continue from it.
 - **Browse and restore:** `mount` any backup, then restore it with `idevicebackup2` or Finder.
 - **Several iPhones:** every connected iPhone, over USB or Wi-Fi, one after another. Each one is
@@ -110,7 +110,7 @@ system checks pass, the changed bands are uploaded and the local data is deleted
 | `devices` | Lists connected iPhones |
 | `backup` | Backs up every connected iPhone (or the ones you name) |
 | `list` | Lists the backups on the remote |
-| `verify` | Checks stored backups thoroughly |
+| `verify` | Checks stored backups thoroughly, or a backup folder on this Mac (`--local`) |
 | `import FOLDER` | Moves an existing Finder backup to the remote |
 | `mount` / `unmount` | Opens a backup read-only to browse or restore it |
 

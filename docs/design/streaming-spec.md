@@ -94,8 +94,8 @@ changes of the discarded Wi-Fi spike (854 files, 145 bands, 9.0 GiB), so the two
 Over USB the upload is now ¾ of the run. Next lever: upload speed (rclone transfers, own Google client ID).
 
 ## 8. Later
-- `verify` and `mount` streamed read-only, plus a `restore` command: specs
-  [streamed-verify-spec.md](streamed-verify-spec.md), [streamed-mount-spec.md](streamed-mount-spec.md) and
+- Streamed read-only `verify`: implemented 2027-01-02, [streamed-verify-spec.md](streamed-verify-spec.md).
+- `mount` streamed read-only, plus a `restore` command: specs [streamed-mount-spec.md](streamed-mount-spec.md) and
   [restore-spec.md](restore-spec.md).
 - Snapshots, `compact`, statistics and streaming the first backup: [snapshots-spec.md](snapshots-spec.md),
   [compact-spec.md](compact-spec.md).

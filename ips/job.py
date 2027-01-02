@@ -46,10 +46,10 @@ class Ticker:
     """Logs a progress line every `every` seconds until stopped.
 
     With a total and a measure function: "copying: 12.3 GB of 31.0 GB (40%) · 210 MB/s · about
-    2m left"; otherwise "compacting… 1m 30s".
+    2m left"; otherwise "compacting… 1m 30s". The label can be a function, for a count in it.
     """
 
-    def __init__(self, label: str, every: float, total: int = 0, measure=None):
+    def __init__(self, label, every: float, total: int = 0, measure=None):
         self.label, self.every, self.total, self.measure = label, every, total, measure
         self._stop = threading.Event()
         self._t = threading.Thread(target=self._run, daemon=True)
@@ -67,19 +67,20 @@ class Ticker:
         start = time.monotonic()
         while not self._stop.wait(self.every if self.every > 0 else 1):
             el = int(time.monotonic() - start)
+            label = self.label() if callable(self.label) else self.label
             if self.measure and self.total > 0:
                 try:
                     cur = max(0, int(self.measure()))
                 except Exception:  # noqa: BLE001
                     cur = 0
                 rate = cur // el if el > 0 else 0
-                msg = f"{self.label}: {human(cur)} of {human(self.total)} ({cur * 100 // self.total}%)"
+                msg = f"{label}: {human(cur)} of {human(self.total)} ({cur * 100 // self.total}%)"
                 if rate > 0:
                     msg += f" · {human(rate)}/s"
                 if rate > 0 and cur < self.total:
                     msg += f" · about {duration((self.total - cur) // rate)} left"
             else:
-                msg = f"{self.label}… {duration(el)}"
+                msg = f"{label}… {duration(el)}"
             log(f"      {msg}")
 
 
@@ -109,7 +110,7 @@ class Job:
             shutil.rmtree(self.lock, ignore_errors=True)
             self.lock = ""
 
-    def progress(self, label: str, fn, *args, total: int = 0, measure=None):
+    def progress(self, label, fn, *args, total: int = 0, measure=None):
         """Run fn(*args) while a ticker prints progress."""
         try:
             every = float(self.s.progress_secs)

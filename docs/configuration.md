@@ -16,7 +16,7 @@ use the name `iphone-gdrive-backup`, so backups made with earlier versions keep 
 # ~/.config/iphone-gdrive-backup/config
 ISTASH_REMOTE=mydrive
 ISTASH_STAGING=/Volumes/External/iphone-staging   # comments are allowed
-ISTASH_VERIFY_SAMPLE="200"
+ISTASH_VERIFY_DEPTH="files"
 ```
 
 `ISTASH_PASSPHRASE` is never read from the file. The image passphrase belongs in the Keychain.
@@ -29,17 +29,17 @@ ISTASH_VERIFY_SAMPLE="200"
 | `ISTASH_STAGING` | `~/Library/Caches/iphone-gdrive-backup` | Where the temporary local image is kept during a run. Point it at an external disk if the internal one is short on space. |
 | `ISTASH_LOG_DIR` | `~/Library/Logs/iphone-gdrive-backup` | Backup logs, and the run statistics (`stats.jsonl`). |
 | `ISTASH_MODE` | `stream` | `stream` = attach the image streamed from Drive and upload only the changed bands. `download` = download the whole image first (needs its full size on disk; compacts it). |
-| `ISTASH_STREAM_LIMIT` | `32G` | Streamed runs: soft limit for local disk use. Above it the run warns once and goes on. Also caps rclone's cache of bands that were only read. |
-| `ISTASH_STREAM_RESERVE` | `2G` | Streamed runs: free space that is never used. A run refuses to start with less, and stops cleanly (nothing uploaded, Drive unchanged) if free space falls under it. |
+| `ISTASH_STREAM_LIMIT` | `32G` | Streamed runs: soft limit for local disk use. Above it a backup warns once and goes on. Also caps rclone's cache of bands that were only read. |
+| `ISTASH_STREAM_RESERVE` | `2G` | Streamed runs: free space that is never used. A backup or `verify` refuses to start with less, and stops cleanly (nothing uploaded, Drive unchanged) if free space falls under it. |
 | `ISTASH_KEEP_LOCAL` | `0` | `1` = keep the local image after upload. The next run then skips most of the download (it is a fast `rclone sync`), at the cost of disk space. |
 | `ISTASH_COMPACT` | `1` | `1` = compact the image before upload (downloaded images only; skipped on battery power, where `hdiutil` refuses to compact). |
-| `ISTASH_FORCE` | `0` | `1` = ignore the free-space check and the "incomplete upload" marker. |
+| `ISTASH_FORCE` | `0` | `1` = ignore the free-space check and (for `backup`) the "incomplete upload" marker. |
 | `ISTASH_IMAGE_SIZE` | `1t` | Maximum size of a **new** image. It is sparse, so it only uses what is written. |
 | `ISTASH_BAND_MB` | `64` | Band size of a **new** image. Bigger means fewer files on Drive but larger uploads per change. |
 | `ISTASH_CHECK` | `1` | `1` = check every new backup (completeness + file system) before uploading it. |
-| `ISTASH_VERIFY_SAMPLE` | `100` | Files `verify`/`check` read or decrypt as a content test: a number, or `all`. |
+| `ISTASH_VERIFY_DEPTH` | `full` | How much `verify` checks: `image`, `index`, `files` or `full` (see [Verifying backups](verifying.md)). It replaces `ISTASH_VERIFY_SAMPLE`, which is ignored. |
 | `ISTASH_PROGRESS_SECS` | `10` (`60` when not a terminal) | Seconds between progress lines. |
-| `BACKUP_PASSWORD` | (asked) | iPhone backup password for `verify`/`check` of encrypted backups. Also used by `idevicebackup2`. |
+| `BACKUP_PASSWORD` | (asked) | iPhone backup password for `verify` of encrypted backups. Also used by `idevicebackup2`. |
 | `ISTASH_PASSPHRASE` | (Keychain) | Image passphrase. Intended for testing; normally use the Keychain. |
 | `RCLONE_*` | | Any rclone flag, e.g. `RCLONE_BWLIMIT=10M`, `RCLONE_TRANSFERS=8`. |
 

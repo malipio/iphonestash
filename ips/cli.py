@@ -35,9 +35,10 @@ Usage: {p} <command> [args]      ({p} --version: show the version)
   list               list backups on Google Drive
   resume [NAME|UDID...]  finish interrupted uploads (default: all pending)
   import FOLDER [UDID]  move an existing Finder backup folder to Drive (next backup continues it)
-  verify [--sample N|all] [NAME|UDID...]
-                     download backups from Drive and check them thoroughly (default: all)
-  check FOLDER [--sample N|all]
+  verify [--depth image|index|files|full] [NAME|UDID...]
+                     check backups on Drive, without downloading them to the disk (default: all
+                     backups, full: every file in them and the MD5 of every band)
+  verify [--depth ...] --local FOLDER
                      check a backup folder on this Mac (e.g. a Finder backup)
   mount NAME|UDID    download a backup and mount it (to browse or restore); never uploaded
   unmount NAME|UDID  unmount and delete the local copy
@@ -45,7 +46,7 @@ Usage: {p} <command> [args]      ({p} --version: show the version)
 Backups on Drive are named "<iPhone name> (<model>) [<UDID>]". NAME can be any unique part of
 that name, e.g. "Alex" or "15 Pro".
 
-For encrypted backups, verify/check ask for the iPhone backup password (or set BACKUP_PASSWORD).
+For encrypted backups, verify asks for the iPhone backup password (or set BACKUP_PASSWORD).
 
 Settings (environment variables, or ISTASH_*=value lines in {s.config_file}):
   ISTASH_REMOTE={s.remote} ISTASH_REMOTE_DIR={s.remote_dir}
@@ -54,7 +55,7 @@ Settings (environment variables, or ISTASH_*=value lines in {s.config_file}):
   ISTASH_STREAM_LIMIT={size_text(s.stream_limit)} ISTASH_STREAM_RESERVE={size_text(s.stream_reserve)}
   ISTASH_KEEP_LOCAL={s.keep_local} ISTASH_COMPACT={s.compact} ISTASH_FORCE={s.force}
   ISTASH_IMAGE_SIZE={s.image_size} ISTASH_BAND_MB={s.band_mb}
-  ISTASH_CHECK={s.check} ISTASH_VERIFY_SAMPLE={s.sample} ISTASH_PROGRESS_SECS={s.progress_secs}
+  ISTASH_CHECK={s.check} ISTASH_VERIFY_DEPTH={s.verify_depth} ISTASH_PROGRESS_SECS={s.progress_secs}
   Any rclone flag can be set as RCLONE_<FLAG>, e.g. RCLONE_BWLIMIT=10M
 """
 
@@ -293,45 +294,53 @@ def cmd_unmount(s: Settings, args) -> int:
 
 
 def cmd_verify(s: Settings, args) -> int:
-    remote.need_rclone(s, paths.PROG)
-    image.load_pass(s)
-    udids = []
-    args = list(args)
+    depth, folder, wanted, args = s.verify_depth, "", [], list(args)
     while args:
         a = args.pop(0)
-        if a == "--sample":
-            if not args:
-                die("--sample needs a number or 'all'")
-            s.sample = args.pop(0)
+        if a == "--depth":
+            depth = args.pop(0) if args else ""
+            if depth not in config.DEPTHS:
+                die(f"--depth needs one of: {', '.join(config.DEPTHS)}")
+        elif a == "--local":
+            folder = args.pop(0) if args else ""
+            if not folder:
+                die("--local needs a backup folder")
+        elif a == "--sample":
+            die("--sample is gone: verify now checks every file. To check less, use --depth index (or image)")
         elif a.startswith("-"):
             die(f"unknown option {a}")
         else:
-            udids.append(remote.resolve_udid(s, a))
+            wanted.append(a)
+    if s.old_sample:
+        log("note: ISTASH_VERIFY_SAMPLE is ignored, verify now checks every file (see ISTASH_VERIFY_DEPTH)")
+    if folder:
+        if wanted:
+            die("--local checks one folder on this Mac: it can't be combined with names of backups on Drive")
+        caffeinate()
+        workflow.verify_local(s, folder, depth)
+        return 0
+    remote.need_rclone(s, paths.PROG)
+    image.load_pass(s)
+    udids = [remote.resolve_udid(s, a) for a in wanted]
     if not udids:
         udids = [names.udid_of_folder(f) for f in remote.remote_listing(s)]
         if not udids:
             die(f"no backups on {s.remote}:{s.remote_dir}")
     caffeinate()
-    failed, total = each_device(s, udids, workflow.verify_one)
+    undecrypted = []
+
+    def one(s, job, udid):
+        if not workflow.verify_one(s, job, udid, depth):
+            undecrypted.append(udid)
+    failed, total = each_device(s, udids, one)
     if failed:
-        die(f"{failed} of {total} backups FAILED verification")
-    log(f"all {total} backup(s) verified")
+        die(f"{failed} of {total} backups FAILED verification or could not be checked")
+    log(f"all {total} backup(s) verified" + (f", {len(undecrypted)} of them NOT decrypted" if undecrypted else ""))
     return 0
 
 
 def cmd_check(s: Settings, args) -> int:
-    if not args:
-        die(f"usage: {paths.PROG} check FOLDER [--sample N|all]")
-    src = args[0].rstrip("/") or args[0]
-    if len(args) >= 2 and args[1] == "--sample":
-        if len(args) < 3 or not args[2]:
-            die("--sample needs a number or all")
-        s.sample = args[2]
-    if not os.access(f"{src}/Info.plist", os.R_OK):
-        die(f"cannot read {src}/Info.plist — not a backup folder, or no access (MobileSync needs Full Disk Access)")
-    udid = workflow.plist_get(f"{src}/Info.plist", "Target Identifier") or os.path.basename(src)
-    pw = workflow.ask_backup_password(src)
-    return workflow.check_backup(s, src, udid, sys.stdout, password=pw)
+    die(f"'check FOLDER' is now '{paths.PROG} verify --local FOLDER'")
 
 
 def cmd_import(s: Settings, args) -> int:

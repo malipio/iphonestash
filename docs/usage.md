@@ -91,8 +91,8 @@ iphonestash <command> [args]
 | `list` | Lists backups on Drive by name: size, last upload time, whether an upload is incomplete or pending, UDID. |
 | `resume [NAME\|UDID…]` | Finishes interrupted uploads. Without arguments: all pending uploads. |
 | `import FOLDER [UDID]` | Moves an existing Finder backup folder to Drive. The next `backup` continues it incrementally. See [Moving an existing Finder backup](restore-and-import.md#moving-an-existing-finder-backup-to-the-remote). |
-| `verify [--sample N\|all] [NAME\|UDID…]` | Downloads backups from Drive and checks them thoroughly. Default: all backups. See [Verifying backups](verifying.md). |
-| `check FOLDER [--sample N\|all]` | Checks a backup folder on this Mac (e.g. a Finder backup) the same way, without Drive. |
+| `verify [--depth image\|index\|files\|full] [NAME\|UDID…]` | Checks backups on Drive without downloading them to the disk. Default: all backups, `full`: every file in them and the MD5 of every band. See [Verifying backups](verifying.md). |
+| `verify [--depth …] --local FOLDER` | Checks a backup folder on this Mac (e.g. a Finder backup) the same way, without Drive. |
 | `mount NAME\|UDID` | Downloads a backup and mounts it, to browse or restore it. Changes made there are **never** uploaded. |
 | `unmount NAME\|UDID` | Unmounts and deletes the local copy. |
 | `help` | Shows usage and the current settings. |
@@ -104,6 +104,7 @@ iphonestash devices
 iphonestash backup                               # all connected iPhones
 iphonestash backup 00008130-0001234567890ABC     # one iPhone
 iphonestash backup "15 pro"                      # one iPhone, by part of its backup's name
+iphonestash verify alex --depth index            # check one backup, in minutes
 RCLONE_BWLIMIT=5M iphonestash backup             # limit upload bandwidth
 ```
 
@@ -130,7 +131,8 @@ terminal, e.g. a scheduled run; change it with `ISTASH_PROGRESS_SECS`):
 ```
 
 The upload and download lines come from rclone. Compacting and file system checks show elapsed
-time, and `verify`'s content check shows how many files it has checked or decrypted.
+time. `verify` shows how many files it has decrypted and how many bands it has compared, with the speed
+and the time left.
 
 Wi-Fi backups work if the iPhone appears in `idevice_id -n`. That requires *Show this iPhone when
 on Wi-Fi* to be enabled in Finder, and the phone and Mac on the same network. USB is faster and
@@ -151,6 +153,7 @@ image.**
 | The copy on Drive changed during a streamed run (another Mac, a manual change) | Nothing uploaded. Run `verify`. |
 | Upload interrupted (network, sleep, Google's 750 GB/day upload limit) | The local image (or, streamed, the changed bands) is **kept** with a `pending-upload` marker, and Drive gets a `<UDID>.incomplete` marker. The next `backup` (or `resume`) finishes the upload first. |
 | Drive has an `.incomplete` marker but this Mac has no pending upload (e.g. the upload was interrupted on another Mac) | `backup` refuses to use the possibly inconsistent image. Finish the upload on the other Mac, or set `ISTASH_FORCE=1`. |
+| `verify` is stopped (Ctrl-C, low disk, rclone or the network fails) | Drive unchanged: the stream is read-only. The cache is deleted, the report so far is kept, and the error says that the check stopped, not that the backup is damaged. Run it again: it starts from the beginning. |
 | Two runs for the same iPhone at once | The second run refuses to start (per-device lock; stale locks from crashed runs are taken over automatically). |
 | Drive unreachable / not signed in | Fatal error. An unreachable Drive is never mistaken for "no backup yet", so an existing backup is never replaced by a new, empty one. |
 | Not enough free disk space | Stops before downloading (streamed: less than `ISTASH_STREAM_RESERVE` free). |

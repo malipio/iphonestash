@@ -101,12 +101,16 @@ class World:
         self._logfile(args).write_text(p.stdout)
         return Result(p.returncode, p.stdout)
 
-    def interrupt(self, *args: str, after: float, sig: int = signal.SIGINT, **env: str) -> Result:
-        """Start the tool in its own process group and press Ctrl-C (SIGINT, or `sig`) after `after` seconds."""
+    def interrupt(self, *args: str, after: float = 0, at: str = "", sig: int = signal.SIGINT, **env: str) -> Result:
+        """Start the tool in its own process group and press Ctrl-C (SIGINT, or `sig`) once it has printed `at`
+        and `after` more seconds have passed."""
         log = self._logfile(args)
         with open(log, "w") as f:
             p = subprocess.Popen([str(TOOL), *args], env={**self.env, **env}, stdin=subprocess.DEVNULL,
                                  stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+            deadline = time.monotonic() + 60
+            while at not in log.read_text(errors="replace") and p.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
             time.sleep(after)
             os.killpg(p.pid, sig)
             rc = p.wait(timeout=120)
