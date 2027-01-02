@@ -15,6 +15,7 @@ LEGACY_ID = "iphone-gdrive-backup"
 
 KC_SERVICE = LEGACY_ID
 KC_ACCOUNT = "image-passphrase"
+DEPTHS = ("image", "index", "files", "full")          # how much `verify` checks, each level includes the ones before
 NEVER_FROM_FILE = ("ISTASH_PASSPHRASE", "ISTASH_CONFIG")
 
 _LINE = re.compile(r"^[ \t\n\v\f\r]*(ISTASH_[A-Z_]+)[ \t\n\v\f\r]*=[ \t\n\v\f\r]*(.*)$")
@@ -94,12 +95,13 @@ class Settings:
     compact: str
     force: str
     check: str
-    sample: str
+    verify_depth: str
     progress_secs: str
     passphrase_env: str
     mode: str = "stream"
     stream_limit: int = 32 * 1024 ** 3
     stream_reserve: int = 2 * 1024 ** 3
+    old_sample: bool = False        # ISTASH_VERIFY_SAMPLE is set: it no longer does anything
 
     @property
     def rclone_opts(self) -> list:
@@ -139,6 +141,10 @@ def load(env=None) -> Settings:
     if mode not in ("stream", "download"):
         from .log import die
         die(f"ISTASH_MODE must be 'stream' or 'download' (got '{mode}')")
+    depth = get("ISTASH_VERIFY_DEPTH", "full")
+    if depth not in DEPTHS:
+        from .log import die
+        die(f"ISTASH_VERIFY_DEPTH must be one of {', '.join(DEPTHS)} (got '{depth}')")
     sizes = {}
     for key, default in (("ISTASH_STREAM_LIMIT", "32G"), ("ISTASH_STREAM_RESERVE", "2G")):
         sizes[key] = parse_size(get(key, default))
@@ -157,10 +163,11 @@ def load(env=None) -> Settings:
         compact=get("ISTASH_COMPACT", "1"),
         force=get("ISTASH_FORCE", "0"),
         check=get("ISTASH_CHECK", "1"),
-        sample=get("ISTASH_VERIFY_SAMPLE", "100"),
+        verify_depth=depth,
         progress_secs=get("ISTASH_PROGRESS_SECS", "10" if tty else "60"),
         passphrase_env=env.get("ISTASH_PASSPHRASE", ""),
         mode=mode,
         stream_limit=sizes["ISTASH_STREAM_LIMIT"],
         stream_reserve=sizes["ISTASH_STREAM_RESERVE"],
+        old_sample=bool(v.get("ISTASH_VERIFY_SAMPLE")),
     )

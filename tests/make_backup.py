@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Test helper: write a synthetic iPhone backup (plain or encrypted) in Finder/MobileSync format.
 
-usage: make_backup.py DIR UDID [--encrypt PASSWORD] [--files N] [--unfinished] [--name NAME]
+usage: make_backup.py DIR UDID [--encrypt PASSWORD] [--files N] [--unfinished] [--name NAME] [--stale N]
+
+--stale N: N photos that "grew while the iPhone was backing them up": the manifest has the old size.
 
 Encrypted backups follow Apple's format: a keybag whose class keys are wrapped (RFC 3394)
 with a key derived from the password (PBKDF2-SHA256, then PBKDF2-SHA1), per-file keys
@@ -51,9 +53,10 @@ def tlv(tag, data):
     return tag.encode() + struct.pack(">I", len(data)) + data
 
 
-def mbfile(size, rp, prot, enc_key):
+def mbfile(size, rp, prot, enc_key, when=1700000000):
     objs = ["$null", {"$class": plistlib.UID(3), "Size": size, "ProtectionClass": prot,
-                      "RelativePath": plistlib.UID(2), "Mode": 33188}, rp,
+                      "RelativePath": plistlib.UID(2), "Mode": 33188,
+                      "LastModified": when, "LastStatusChange": when + 1, "Birth": when - 1}, rp,
             {"$classname": "MBFile", "$classes": ["MBFile", "NSObject"]}]
     if enc_key:
         objs[1]["EncryptionKey"] = plistlib.UID(4)
@@ -84,6 +87,7 @@ def main():
     ap.add_argument("--encrypt")
     ap.add_argument("--files", type=int, default=40)
     ap.add_argument("--unfinished", action="store_true")
+    ap.add_argument("--stale", type=int, default=0)
     ap.add_argument("--name", default="Test iPhone")
     a = ap.parse_args()
     d = a.dir
@@ -122,14 +126,16 @@ def main():
             data = os.urandom(4096)  # exact multiple of 16
         dom = "CameraRollDomain" if kind == 2 else "HomeDomain"
         fid = hashlib.sha1(f"{dom}-{rp}".encode()).hexdigest()
-        prot, ek = (i % 4) + 1, None
+        prot, ek, size = (i % 4) + 1, None, len(data)
+        if kind == 2 and i // 4 < a.stale:
+            size -= 1000
         if a.encrypt:
             fk = os.urandom(32)
             ek = struct.pack("<I", prot) + wrap(classkeys[prot], fk)
             out = cbc_enc(fk, data)
         else:
             out = data
-        con.execute("INSERT INTO Files VALUES (?,?,?,?,?)", (fid, dom, rp, 1, mbfile(len(data), rp, prot, ek)))
+        con.execute("INSERT INTO Files VALUES (?,?,?,?,?)", (fid, dom, rp, 1, mbfile(size, rp, prot, ek)))
         if data or a.encrypt:
             os.makedirs(os.path.join(d, fid[:2]), exist_ok=True)
             with open(os.path.join(d, fid[:2], fid), "wb") as f:

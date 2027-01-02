@@ -1,6 +1,7 @@
 """The multi-step operations: backup, verify and import of one device."""
 from __future__ import annotations
 
+import contextlib
 import getpass
 import os
 import plistlib
@@ -10,11 +11,11 @@ import subprocess
 import sys
 import time
 
-from . import about, device, image, names, paths, remote, stream
-from .checker import run_check
+from . import about, crypto, device, image, names, paths, remote, stream
+from .checker import NOT_DECRYPTED, ReportError, run_check
 from .config import Settings
 from .job import Job
-from .log import Tee, die, human, log
+from .log import Fatal, Tee, die, duration, human, log
 from .run import child_env, run
 from .stats import RunStats
 
@@ -38,9 +39,13 @@ def finish_local(s: Settings, udid: str) -> None:
         log("local copy deleted")
 
 
-def check_backup(s: Settings, directory: str, udid: str, out, quick=False, sample=None, password=None) -> int:
-    return run_check(directory, udid=udid, quick=quick, sample=sample or s.sample, password=password,
-                     out=out, progress_secs=s.progress_secs)
+def check_backup(s: Settings, directory: str, udid: str, out, depth="image", password=None, details=None,
+                 alive=None) -> int:
+    try:
+        return run_check(directory, udid=udid, depth=depth, password=password, out=out,
+                         progress_secs=s.progress_secs, details=details, alive=alive)
+    except (crypto.TempFileError, ReportError) as e:
+        die(f"could not check the backup: {e} — this says nothing about the backup itself")
 
 
 def ask_backup_password(directory: str) -> str:
@@ -131,7 +136,7 @@ def backup_device(s: Settings, job: Job, udid: str) -> None:
     if s.check == "1":
         log("[3/5] checking the new backup")
         with open(blog, "a", encoding="utf-8") as f:
-            rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stderr, f), quick=True)
+            rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stderr, f))
         if rc != 0:
             die(f"the new backup failed its check — NOT uploaded; Google Drive keeps the previous backup. See {blog}")
     image.detach(mnt)
@@ -207,7 +212,7 @@ def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, ne
     if s.check == "1":
         log("[3/5] checking the new backup")
         with open(blog, "a", encoding="utf-8") as f:
-            rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stderr, f), quick=True)
+            rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stderr, f))
         if rc != 0:
             die(f"the new backup failed its check — NOT uploaded; Google Drive keeps the previous backup. See {blog}")
     image.detach(mnt)
@@ -238,55 +243,179 @@ def _backup_streamed(s: Settings, job: Job, udid: str, rname: str, name: str, ne
 
 
 # ---------------------------------------------------------------- verify
-def verify_one(s: Settings, job: Job, udid: str) -> None:
-    stage, img, mnt = paths.stage_dir(s, udid), paths.img_path(s, udid), paths.mnt_path(s, udid)
+class VerifyReport:
+    """The report file of one `verify`: everything said here also goes to the log on screen."""
+
+    def __init__(self, s: Settings, udid: str):
+        self.path = f"{s.log_dir}/{udid}-verify-{_stamp()}.log"
+
+    def __enter__(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self.f = open(self.path, "w", encoding="utf-8", errors="backslashreplace")
+        except OSError as e:
+            self._failed(e)
+        self._write(f"{about()}\n")
+        return self
+
+    def _failed(self, e: OSError):
+        die(f"cannot write the report {self.path} ({e.strerror or type(e).__name__}) — not verified")
+
+    def _write(self, text: str) -> None:
+        try:
+            self.f.write(text)
+            self.f.flush()
+        except OSError as e:
+            self._failed(e)
+
+    def __exit__(self, kind, e, tb):
+        with contextlib.suppress(OSError):              # a full disk: already reported, by _write() or the checker
+            if kind:                                    # other errors by type only: they may name a file
+                self.f.write(f"ERROR: {e}\n" if kind is Fatal else f"STOPPED: {kind.__name__}\n")
+            self.f.flush()
+        with contextlib.suppress(OSError):
+            self.f.close()
+        log(f"report saved to {self.path}")
+        return False
+
+    def say(self, msg: str) -> None:
+        self._write(msg + "\n")
+        log(msg)
+
+    def result(self, udid: str, depth: str, failed: bool, decrypted: bool) -> None:
+        if failed:
+            die(f"=== {udid}: verification FAILED")
+        self.say(f"=== {udid}: verification passed{'' if depth == 'full' else f' (--depth {depth})'}"
+                 f"{'' if decrypted else f', but {NOT_DECRYPTED}'}")
+
+
+def _check_contents(s: Settings, rep: VerifyReport, directory: str, udid: str, depth: str, alive=None) -> tuple:
+    """(failed, decrypted) of the backup folder, checked to the given depth."""
+    pw = "" if depth == "image" else ask_backup_password(directory)
+    rc = check_backup(s, directory, udid, Tee(sys.stdout, rep.f), depth="files" if depth == "full" else depth,
+                      password=pw, details=f"{rep.path}.details.tsv", alive=alive)
+    skipped = depth != "image" and not pw and plist_get(f"{directory}/Manifest.plist", "IsEncrypted") == "true"
+    return rc != 0, not skipped
+
+
+def _verify_image(s: Settings, job: Job, rep: VerifyReport, udid: str, img: str, depth: str, step: int, steps: int,
+                  st=None) -> tuple:
+    """The image, then the backup in it. img is a whole local image, or the mount of the stream st.
+    Returns (failed, decrypted)."""
+    mnt = paths.mnt_path(s, udid)
+    rep.say(f"[{step}/{steps}] image — open the encrypted image and check its file system (fsck_hfs)")
+    if not job.progress("checking the file system", image.fsck, s, img, f"{rep.path}.fsck", job, True):
+        if st:
+            st.check(error=True, now=True)
+        with contextlib.suppress(OSError), open(f"{rep.path}.fsck", encoding="utf-8", errors="replace") as f:
+            sys.stderr.write("".join(f.readlines()[-5:]))
+        die(f"file system check FAILED — see {rep.path}.fsck")
+    rep.say("      file system OK")
+    rep.say(f"[{step + 1}/{steps}] mount read-only")
+    if st:
+        st.check()
+    job.mnt = mnt
+    image.attach(s, img, mnt, readonly=True)
+    if not os.path.isdir(f"{mnt}/{udid}"):
+        if st:
+            st.check(error=True, now=True)
+        die(f"the image does not contain a backup folder for {udid}")
+    rep.say(f"[{step + 2}/{steps}] backup contents")
+    failed, decrypted = _check_contents(s, rep, f"{mnt}/{udid}", udid, depth, st.check if st else None)
+    if st:
+        st.check(error=failed, now=failed)
+    image.detach(mnt)
+    job.mnt = ""
+    return failed, decrypted
+
+
+def verify_one(s: Settings, job: Job, udid: str, depth: str) -> bool:
+    """Check one backup on Drive; dies if it fails. Returns False if it could not be decrypted (no password)."""
+    stage, img = paths.stage_dir(s, udid), paths.img_path(s, udid)
     rname = remote.find_remote(s, udid)
     if not rname:
         die(f"no backup of {udid} on {s.remote}:{s.remote_dir}")
-    log(f"=== verifying '{names.display_name(rname)}' ({udid})")
+    log(f"=== verifying '{names.display_name(rname)}' ({udid}), depth: {depth}")
     job.take_lock(udid)
-    if image.is_mounted(mnt):
+    if image.is_mounted(paths.mnt_path(s, udid)):
         die(f"image is mounted — run: {paths.PROG} unmount {udid}")
     if paths.pending(s, udid):
         die(f"an upload is pending — run '{paths.PROG} resume {udid}' first")
     if remote.remote_has(remote.r_marker(s, udid)):
         die(f"the Drive copy is marked incomplete (interrupted upload) — run '{paths.PROG} resume' "
             f"on the Mac that uploaded it")
+    if depth == "full":
+        stream.need_md5(s)
     os.makedirs(stage, exist_ok=True)
-    os.makedirs(s.log_dir, exist_ok=True)
-    vlog = f"{s.log_dir}/{udid}-verify-{_stamp()}.log"
-    job.discard = stage
+    with VerifyReport(s, udid) as rep:
+        if s.mode == "stream":
+            failed, decrypted = _verify_streamed(s, job, rep, udid, rname, depth)
+        else:
+            job.discard = stage
+            rep.say("[1/4] download — rclone checks every band against Google Drive's MD5 checksum")
+            remote.download(s, udid, rname, checksum=depth == "full")
+            failed, decrypted = _verify_image(s, job, rep, udid, img, depth, 2, 4)
+        job.discard = ""
+        finish_local(s, udid)
+        rep.result(udid, depth, failed, decrypted)
+    return decrypted
 
-    log("[1/4] download — rclone checks every band against Google Drive's MD5 checksum")
-    remote.download(s, udid, rname)
-    log("[2/4] image — open the encrypted image and check its file system (fsck_hfs)")
-    if job.progress("checking the file system", image.fsck, s, img, f"{vlog}.fsck", job):
-        log("      file system OK")
-    else:
-        try:
-            with open(f"{vlog}.fsck", encoding="utf-8", errors="replace") as f:
-                sys.stderr.write("".join(f.readlines()[-5:]))
-        except OSError:
-            pass
-        die(f"file system check FAILED — see {vlog}.fsck")
-    log("[3/4] mount read-only")
-    job.mnt = mnt
-    image.attach(s, img, mnt, readonly=True)
-    if not os.path.isdir(f"{mnt}/{udid}"):
-        die(f"the image does not contain a backup folder for {udid}")
-    log("[4/4] backup contents")
-    pw = ask_backup_password(f"{mnt}/{udid}")
-    with open(vlog, "w", encoding="utf-8") as f:
-        f.write(f"{about()}\n")
-        rc = check_backup(s, f"{mnt}/{udid}", udid, Tee(sys.stdout, f), password=pw)
-    image.detach(mnt)
-    job.mnt = ""
-    job.discard = ""
-    finish_local(s, udid)
-    log(f"report saved to {vlog}")
-    if rc != 0:
-        die(f"=== {udid}: verification FAILED")
-    log(f"=== {udid}: verification passed")
+
+def _verify_streamed(s: Settings, job: Job, rep: VerifyReport, udid: str, rname: str, depth: str) -> tuple:
+    """Check the image on Drive through a read-only stream mount, then the MD5 of every band."""
+    # a local image kept by ISTASH_KEEP_LOCAL=1 isn't used here: don't delete it when this check fails
+    kept = s.keep_local == "1" and os.path.isdir(paths.img_path(s, udid))
+    job.discard = stream.cache_dir(s, udid) if kept else paths.stage_dir(s, udid)
+    stream.check_space(s, readonly=True)
+    steps, start = 4 if depth == "full" else 3, time.monotonic()
+    before = stream.listing(s, rname)
+    sizes = {path: size for path, size, _ in before}
+    total = sum(sizes.values())
+    log(f"streaming '{names.display_name(rname)}' ({human(total)}) from Drive, read-only")
+    st = stream.Stream(s, udid, rname, f"{rep.path}.rclone", readonly=True)
+    st.before = before
+    job.stream = st
+    st.start()
+    st.guard = stream.DiskGuard(s, st.cache, readonly=True)
+    st.guard.check()
+    st.guard.start()
+    failed, decrypted = _verify_image(s, job, rep, udid, st.mp, depth, 1, steps, st)
+    st.guard.stop()                                     # from here on, nothing more is written
+    fetched = st.fetched_bytes()
+    st.stop()
+    job.stream = None
+    shutil.rmtree(st.cache, ignore_errors=True)
+    if fetched is not None:
+        rep.say(f"      read {human(fetched)} from Drive in {duration(time.monotonic() - start)}; "
+                f"the image has {human(total)}")
+    st.unchanged()
+    if depth != "full":
+        return failed, decrypted
+    if failed:
+        rep.say("[4/4] bands — NOT checked, because the contents failed")
+        return failed, decrypted
+    rep.say("[4/4] bands — read every band and compare it with Google Drive's MD5 checksum")
+    start = time.monotonic()
+    bad = stream.md5_check(s, job, rname, sizes, f"{rep.path}.rclone")
+    st.unchanged()
+    for path, problem in bad:
+        rep.say(f"      FAIL  {path}: {problem}")
+    if not bad:
+        rep.say(f"      all {stream.count_bands(sizes):,} bands match ({human(total)} in "
+                f"{duration(time.monotonic() - start)})")
+    return bool(bad), decrypted
+
+
+def verify_local(s: Settings, src: str, depth: str) -> None:
+    """Check a backup folder on this Mac; dies if it fails. Without an image there are no bands to check."""
+    src = os.path.abspath(src)
+    if not os.access(f"{src}/Info.plist", os.R_OK):
+        die(f"cannot read {src}/Info.plist — not a backup folder, or no access (MobileSync needs Full Disk Access)")
+    udid = plist_get(f"{src}/Info.plist", "Target Identifier") or os.path.basename(src)
+    depth = "files" if depth == "full" else depth
+    with VerifyReport(s, re.sub(r"[^A-Za-z0-9-]", "_", udid)) as rep:
+        failed, decrypted = _check_contents(s, rep, src, udid, depth)
+        rep.result(udid, depth, failed, decrypted)
 
 
 # ---------------------------------------------------------------- import
@@ -351,7 +480,7 @@ def import_backup(s: Settings, job: Job, src: str, udid_arg: str = "") -> None:
 
     stats = RunStats(s, udid, "import")
     log("[1/5] checking the Finder backup")
-    if check_backup(s, src, udid, sys.stderr, quick=True) != 0:
+    if check_backup(s, src, udid, sys.stderr) != 0:
         die(f"{src} failed the backup check — not imported")
     du = job.progress("measuring its size", lambda: run(["du", "-sk", src], capture=True))
     nbytes = int(du.stdout.split()[0]) * 1024

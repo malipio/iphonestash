@@ -1,6 +1,7 @@
 # Streamed `verify`
 
-**Status:** spec (2026-12-20, revised 2026-12-30) · **Component:** `ips/stream.py`, `ips/checker.py`, new `ips/crypto.py`,
+**Status:** implemented 2027-01-02 (milestone 1a2), except the PASS/FAIL rules (§5, steps 3–6: milestone 1a3), which wait for
+the evidence from real backups · **Component:** `ips/stream.py`, `ips/checker.py`, `ips/evidence.py`, `ips/crypto.py`,
 `workflow.verify_one`, `cli.cmd_verify` · **Depends on:** [streaming-spec.md](streaming-spec.md) (implemented)
 
 ## 1. Problem
@@ -53,16 +54,19 @@ stale stream mounts), an image mounted by `mount`, a pending upload here, a `<UD
 3. **Contents**: the checker, to the chosen depth. Then detach and stop rclone.
 4. **Bands** (`full` only): `rclone md5sum <bundle>` (MD5s Drive stored) against `rclone md5sum --download <bundle>`
    (reads every band, hashed in memory, no disk). A missing or different band is a FAIL that names it. A remote without
-   MD5s is an error that suggests `--depth files`. Progress: bands, GB, speed, time left.
+   MD5s is an error that suggests `--depth files`; it is asked for first (`rclone backend features`), not
+   after hours of checking. Progress: bands, GB, speed, time left.
 
 Quick checks run first, so a broken image or wrong password fails in minutes. If the contents fail, the band pass is
 skipped, and the output says so.
 
 **Reading order.** With every file read over the stream, order matters: the manifest's order is random with respect to
 the image, and would fetch bands again after the capped cache evicted them. Read files in inode order, which should be
-close to the order they were written in. To confirm on a real backup (§9).
+close to the order they were written in. To confirm on a real backup (§9): after the contents, `verify` prints how much it
+read from Drive and the size of the image.
 
-**`ISTASH_MODE=download`** keeps today's path, with the same depth levels. The download itself checks each band's MD5.
+**`ISTASH_MODE=download`** keeps today's path, with the same depth levels. The download itself checks each band's MD5; `full` adds
+`--checksum`, so that bands of a local copy kept by `ISTASH_KEEP_LOCAL=1` are compared too.
 
 **Crypto.** `ips/crypto.py` calls macOS's CommonCrypto through `ctypes` (key unwrap and AES-CBC) and replaces `openssl`.
 No new dependency and **no fallback**. Tried on 2026-12-30: the unwrap matches an RFC 3394 test vector, and decryption
@@ -97,13 +101,23 @@ Until step 6 today's rules stay: size on disk differs → WARN; missing, unreada
 | Drive unreachable / rclone dies | unchanged | same clean-up | fatal error, never "no backup" |
 | Hard crash (power, kill -9) | unchanged | lock, maybe rclone and its cache | the next command clears them |
 
+- If rclone dies, macOS blocks everything that reads the NFS mount, without a time limit (found while testing). A watcher
+  therefore unmounts a read-only stream by force when rclone ends by itself; the reads then fail.
+- A read error says something about the backup only if the connection still works: after an error, and before a failed
+  result, the free space, rclone and Drive are checked first (`Stream.check`). If one of them is the cause, the check ends
+  with that error instead of a verdict.
+- The connection may also be gone only for a while: files and bands that could not be read are read once more at the end
+  of their step, and only then count as a FAIL.
+- If the bundle's listing on Drive changed during the check (a backup from another Mac), it ends with "not verified":
+  a mix of old and new bands looks damaged.
+- A local image kept by `ISTASH_KEEP_LOCAL=1` isn't used by a streamed `verify` and survives one that fails.
 - Read-only twice: rclone `--read-only` and `hdiutil -readonly` (also for `fsck`, which today attaches read-write).
 - Staging is deleted only with `paths.remove_tree()`; `Job.__exit__` stops the stream on every exit path.
 
 ## 8. Code
 - `stream.py`: `Stream(readonly=True)`, `DiskGuard(readonly=True)`, `md5_check(s, folder)`.
-- `checker.py`: `depth` instead of `quick`/`sample`; the evidence of §5; a callback per file so the guard can stop it.
-- `crypto.py` (new). `image.fsck(readonly=True)`. `workflow.verify_one`, `verify_local`.
+- `checker.py`: `depth` instead of `quick`/`sample`; a callback per file and chunk so the guard can stop it.
+- `evidence.py` (new): the evidence of §5. `crypto.py` (new). `image.fsck(readonly=True)`. `workflow.verify_one`, `verify_local`.
 - `config.py`: `ISTASH_VERIFY_DEPTH`. `cli.py`: `--depth`, `--local`, `check` pointer, help.
 - The run statistics and file history of [compact-spec.md §3](compact-spec.md#3-statistics-and-file-history) ship before this, as milestone 1a1.
 

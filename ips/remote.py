@@ -102,7 +102,9 @@ def resolve_udid(s: Settings, arg: str) -> str:
     return names.udid_of_folder(matches[0])
 
 
-def download(s: Settings, udid: str, folder: str) -> None:
+def download(s: Settings, udid: str, folder: str, checksum: bool = False) -> None:
+    """Download the whole image. rclone checks the MD5 of every band it transfers; checksum=True also compares
+    the bands that a kept local copy already has, instead of trusting their size and date."""
     rbytes = remote_bytes(s, folder)
     device.check_space(s, udid, rbytes)
     log(f"downloading '{names.display_name(folder)}' from Drive ({human(rbytes)})")
@@ -110,7 +112,8 @@ def download(s: Settings, udid: str, folder: str) -> None:
     os.makedirs(stage, exist_ok=True)
     with open(os.path.join(stage, "remote-name"), "w", encoding="utf-8") as f:
         f.write(folder + "\n")
-    run(["rclone", "sync", r_path(s, folder), paths.img_path(s, udid), *s.rclone_opts])
+    run(["rclone", "sync", r_path(s, folder), paths.img_path(s, udid), *s.rclone_opts,
+         *(["--checksum"] if checksum else [])])
 
 
 def upload(s: Settings, udid: str, folder: str) -> None:

@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from conftest import U, file_id, label, make_backup, real_rclone, same_tree
+from conftest import TOOL, U, file_id, label, make_backup, real_rclone, same_tree
 from ips import __version__, stats
 
 pytestmark = [
@@ -281,28 +281,49 @@ def test_import_then_backup_continues(world, finder_backup):
 
 
 # ------------------------------------------------------------------ verify
+def reports(world, suffix=".log"):
+    return sorted(p for p in world.logs.glob(f"*-verify-*{suffix}") if not p.name.endswith(".log.fsck"))
+
+
+STEPS = {  # what each depth does beyond the level before it
+    "image": ["file system OK", "backup completed (SnapshotState = finished)", "device: Test iPhone"],
+    "index": ["backup password correct", "Manifest.db integrity check passed", "all file sizes match the manifest"],
+    "files": ["files decrypted correctly", "databases opened and passed the SQLite integrity check"],
+    "full": ["bands match ("],
+}
+
+
+def check_depth(r, depth):
+    done = list(STEPS)[:list(STEPS).index(depth) + 1]
+    assert r.rc == 0, r.out
+    for level, texts in STEPS.items():
+        for text in texts:
+            assert (text in r) == (level in done), f"--depth {depth}: {text!r}\n{r.out}"
+
+
 def test_checks_before_upload_and_verify(world):
     r = world.run("backup", FAKE_ENC=ENC)
     assert "[3/5] checking the new backup" in r and "[4/5] compacting and checking the image" in r
     assert "file system check failed" not in r and "all done" in r and world.clean()
+    before = world.snap()
 
-    r = world.run("verify", "--sample", "all", BACKUP_PASSWORD=ENC)
+    r = world.run("verify", BACKUP_PASSWORD=ENC)
+    check_depth(r, "full")
     vl = first_lines(world, "*-verify-*.log")
     assert vl and all(x.startswith(f"iphonestash {__version__} (") for x in vl), \
         "version on the first line of the verify report"
-    assert r.rc == 0, r.out
-    for text in ("file system OK", "Manifest.db decrypted", "sample files decrypted correctly",
-                 "passed the SQLite integrity check"):
-        assert text in r
-    assert world.clean()
+    assert "verification passed" in r and "all 1 backup(s) verified" in r and "downloading" not in r
+    assert re.search(r"read [0-9.]+ [KM]B from Drive in .*; the image has [0-9.]+ MB", r.out), r.out
+    text = reports(world)[0].read_text()
+    for s in ("[1/4] image", "files decrypted correctly", "bands match", "from Drive in", "verification passed"):
+        assert s in text, "the report has all steps and the result"
+    assert not reports(world, ".details.tsv"), "nothing differs: no list of files"
+    assert world.clean() and not world.leftover_processes()
 
-    r = world.run("verify")
-    assert r.rc == 0 and "decryption checks skipped" in r and world.clean(), "without password: passes"
+    r = world.run("verify", BACKUP_PASSWORD="wrong")
+    assert r.rc != 0 and "wrong backup password" in r and "bands — NOT checked" in r and world.clean()
+    assert world.snap() == before, "verify changes nothing on Drive"
 
-    r = world.run("verify", U, BACKUP_PASSWORD="wrong")
-    assert r.rc != 0 and "wrong backup password" in r and world.clean()
-
-    before = world.snap()
     r = world.run("backup", FAKE_ENC=ENC, FAKE_UNFINISHED="1")
     assert "NOT uploaded" in r and world.snap() == before and world.clean(), "unfinished backup is NOT uploaded"
 
@@ -311,6 +332,146 @@ def test_checks_before_upload_and_verify(world):
         damage(band, 1 << 20, 2 << 20)
     r = world.run("verify", U, BACKUP_PASSWORD=ENC)
     assert r.rc != 0 and "FAILED" in r and world.clean(), "damaged image on Drive: verify fails"
+
+
+def test_verify_depths(world):
+    world.run("backup", FAKE_ENC=ENC)
+    for depth in ("image", "index", "files"):
+        r = world.run("verify", "--depth", depth, BACKUP_PASSWORD=ENC)
+        check_depth(r, depth)
+        assert f"verification passed (--depth {depth})" in r and "NOT decrypted" not in r and world.clean()
+    check_depth(world.run("verify", ISTASH_VERIFY_DEPTH="index", BACKUP_PASSWORD=ENC), "index")
+
+    for depth in ("index", "full"):
+        r = world.run("verify", "--depth", depth)
+        assert r.rc == 0 and "decryption checks skipped" in r and world.clean(), "without password: passes"
+        assert "but NOT decrypted: no backup password given" in r and "1 of them NOT decrypted" in r
+        assert ("bands match" in r) == (depth == "full")
+    r = world.run("verify", "--depth", "image")
+    assert r.rc == 0 and "NOT decrypted" not in r and "password" not in r, "--depth image needs no password"
+
+    assert "--depth needs one of" in world.run("verify", "--depth", "deep")
+    r = world.run("verify", "--sample", "all")
+    assert r.rc != 0 and "--depth" in r
+    assert "ISTASH_VERIFY_DEPTH must be one of" in world.run("list", ISTASH_VERIFY_DEPTH="deep")
+
+
+def test_verify_bands(world):
+    world.run("backup")
+    before = world.snap()
+    r = world.run("verify", FAKE_BAD_MD5="bands/0")
+    assert r.rc != 0 and "FAIL  bands/0: differs from the MD5" in r and "verification FAILED" in r and world.clean()
+    assert "bands/0" in reports(world)[-1].read_text()
+    r = world.run("verify", FAKE_LOST_BAND="bands/0")
+    assert r.rc != 0 and "FAIL  bands/0: missing, or could not be read" in r and world.clean()
+    r = world.run("verify", FAKE_NO_MD5="1")
+    assert r.rc != 0 and "use --depth files" in r and "[1/" not in r and world.clean(), "said before the long checks"
+    assert world.run("verify", "--depth", "files", FAKE_NO_MD5="1").rc == 0
+    r = world.interrupt("verify", at="[4/4]", after=1, FAKE_MD5_SLEEP="20")
+    assert r.rc == 130 and world.clean() and not world.leftover_processes(), r.out
+    assert world.snap() == before
+
+
+def test_verify_stopped(world):
+    """Ctrl-C, low disk, kill -9: Drive unchanged, nothing left behind, the next run works."""
+    world.run("backup")
+    before = world.snap()
+    r = world.interrupt("verify", at="[1/4]")
+    assert r.rc == 130 and "report saved to" in r, r.out
+    assert world.clean() and not world.leftover_processes()
+    assert "STOPPED" in reports(world)[0].read_text(), "the report says it isn't finished"
+
+    r = world.run("verify", ISTASH_STREAM_RESERVE="100000T")
+    assert r.rc != 0 and "ISTASH_STREAM_RESERVE" in r and "[1/4]" not in r and world.clean(), "refused before starting"
+    r = world.run("verify", ISTASH_STREAM_RESERVE="100000T", ISTASH_FORCE="1")
+    assert r.rc != 0 and "out of disk space" in r and "FAILED verification" in r, r.out
+    assert "verification FAILED" not in r and world.clean() and not world.leftover_processes()
+
+    world.interrupt("verify", at="[1/4]", after=0.5, sig=signal.SIGKILL)
+    assert "nfsmount" in world.leftover_processes(), "test setup: the orphaned rclone is still running"
+    r = world.run("verify")
+    assert "left by an earlier run" in r and r.rc == 0, r.out
+    assert world.clean() and not world.leftover_processes() and world.snap() == before
+
+
+def test_verify_connection_lost(world):
+    """rclone dies during the check: an error about the connection, not a damaged backup."""
+    world.run("backup")
+    before = world.snap()
+    p = subprocess.Popen([str(TOOL), "verify"], env={**world.env}, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = ""
+    for line in p.stdout:
+        out += line
+        if "[1/4]" in line:
+            subprocess.run(["pkill", "-9", "-f", f"rclone nfsmount.*{world.work}/"])
+    assert p.wait() == 1 and "connection to Drive was lost" in out and "verification FAILED" not in out, out
+    assert world.clean() and not world.leftover_processes() and world.snap() == before
+
+
+def test_verify_changed_on_drive(world):
+    """Another Mac updates the backup during the check: not a damaged backup."""
+    world.run("backup")
+    p = subprocess.Popen([str(TOOL), "verify"], env={**world.env, "FAKE_MD5_SLEEP": "3"}, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = ""
+    for line in p.stdout:
+        out += line
+        if "[4/4]" in line:
+            time.sleep(1)
+            damage(world.drive / label("Test iPhone") / "bands" / "0", 4096, 64)
+    assert p.wait() == 1 and "changed during this check" in out and "verification FAILED" not in out, out
+    assert world.clean() and not world.leftover_processes()
+
+
+def test_verify_download_mode(world):
+    world.run("backup", FAKE_ENC=ENC)
+    for depth, last in (("index", "all file sizes match"), ("full", "files decrypted correctly")):
+        r = world.run("verify", "--depth", depth, BACKUP_PASSWORD=ENC, ISTASH_MODE="download")
+        assert r.rc == 0 and "downloading" in r and "streaming" not in r and last in r and world.clean(), r.out
+    world.run("verify", ISTASH_MODE="download", ISTASH_KEEP_LOCAL="1", BACKUP_PASSWORD=ENC)
+    img = world.stage / U / "backup.sparsebundle"
+    assert img.is_dir(), "test setup: a kept local image"
+    r = world.run("verify", ISTASH_KEEP_LOCAL="1", BACKUP_PASSWORD="wrong")
+    assert r.rc != 0 and img.is_dir() and not (world.stage / U / "stream-cache").exists(), "a kept image survives"
+    r = world.interrupt("verify", at="[1/4]", ISTASH_KEEP_LOCAL="1")
+    assert r.rc == 130 and img.is_dir() and not (world.stage / U / "stream-cache").exists(), r.out
+
+
+def test_verify_local(world):
+    world.run("backup", FAKE_NAME="Alex")
+    d = make_backup(world.work / "Alex", "--encrypt", ENC, "--stale", "2")
+    _in(d, "CameraRollDomain-Media/DCIM/IMG_14.HEIC").unlink()
+    _in(d, "HomeDomain-Library/Preferences/p1.plist").write_bytes(b"x" * 33)
+    r = world.run("verify", "--local", str(d), BACKUP_PASSWORD=ENC, ISTASH_REMOTE="nosuchremote")
+    assert r.rc != 0 and "verification FAILED" in r and "streaming" not in r, r.out
+    for text in ("2 of 39 files decrypted to the wrong size", "1 files listed in the manifest are missing",
+                 "4 files differ from the manifest", "1 of 39 files could not be decrypted",
+                 "2  size on disk + decrypted size · CameraRollDomain · .heic · larger · padding valid",
+                 "1  missing · CameraRollDomain · .heic · ? · padding unknown",
+                 "1  size on disk + not decryptable · HomeDomain · .plist · smaller · padding unknown"):
+        assert text in r, f"{text}\n{r.out}"
+    text = reports(world)[0].read_text()
+    assert "verification FAILED" in text
+    for name in ("IMG_", "DCIM", "Preferences", "p1.plist"):
+        assert name not in r and name not in text, "file names only in the details"
+
+    details = reports(world, ".details.tsv")
+    assert len(details) == 1 and details[0].stat().st_mode & 0o777 == 0o600
+    head, *rows = [x.split("\t") for x in details[0].read_text().splitlines()]
+    rows = {r["path"]: r for r in (dict(zip(head, x)) for x in rows)}
+    assert sorted(rows) == ["Library/Preferences/p1.plist", *(f"Media/DCIM/IMG_{i}.HEIC" for i in (14, 2, 6))]
+    row = rows["Media/DCIM/IMG_2.HEIC"]
+    assert (row["size_manifest"], row["size_on_disk"], row["size_decrypted"]) == ("21000", "22016", "22000")
+    assert (row["modified_manifest"], row["padding"]) == ("2023-11-14T22:13:20Z", "valid") and row["modified_on_disk"]
+
+    assert world.run("verify", "--depth", "index", "--local", str(d), BACKUP_PASSWORD=ENC).rc != 0, "a file is missing"
+    r = world.run("verify", "--depth", "image", "--local", str(d))
+    assert r.rc == 0 and "verification passed (--depth image)" in r
+    assert "can't be combined" in world.run("verify", "--local", str(d), "Alex")
+    assert "verify --local FOLDER" in world.run("check", str(d))
+    assert "not a backup folder" in world.run("verify", "--local", str(world.work))
+    assert world.clean()
 
 
 def test_verify_unknown_backup(world):
@@ -357,8 +518,8 @@ CHECKER_CASES = {  # id: (base, password, change, extra args, expected text)
                                       "Manifest.db is damaged"),
     "damaged plain Manifest.db": ("plain", "", lambda d: damage(d / "Manifest.db", 4096, 1024), [],
                                   "Manifest.db is damaged"),
-    "unfinished backup": ("plain", "", _status_unfinished, ["--quick"], "did not complete"),
-    "missing Info.plist": ("plain", "", _rm("Info.plist"), ["--quick"], "not a complete backup"),
+    "unfinished backup": ("plain", "", _status_unfinished, ["--depth", "image"], "did not complete"),
+    "missing Info.plist": ("plain", "", _rm("Info.plist"), ["--depth", "image"], "not a complete backup"),
 }
 
 
@@ -371,7 +532,7 @@ def test_checker(world, checker_backups, case):
         change(d)
     if "--udid" not in extra:
         extra = ["--udid", U, *extra]
-    r = world.checker(d, *extra, "--password-stdin", "--sample", "all", password=password)
+    r = world.checker(d, *extra, "--password-stdin", password=password)
     assert expected in r and "Traceback" not in r, r.out
     if expected == "decrypted correctly":
         assert "RESULT: OK" in r
@@ -379,7 +540,7 @@ def test_checker(world, checker_backups, case):
 
 def test_checker_progress(world):
     d = make_backup(world.work / "plain")
-    r = world.checker(d, "--sample", "all", ISTASH_PROGRESS_SECS="0")
+    r = world.checker(d, ISTASH_PROGRESS_SECS="0")
     assert re.search(r"read [0-9,]+ of [0-9,]+ files", r.out), r.out
 
 

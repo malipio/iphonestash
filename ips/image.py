@@ -54,6 +54,8 @@ def attach(s: Settings, path: str, mnt: str, readonly: bool = False) -> None:
     ro = ["-readonly"] if readonly else []
     hdiutil(load_pass(s), "attach", "-nobrowse", "-noautoopen", "-noverify", "-owners", "on", *ro,
             "-mountpoint", mnt, path, capture=True)
+    if readonly:
+        return
     # keep Spotlight and fseventsd from writing into the image (fewer changed bands to upload)
     try:
         open(os.path.join(mnt, ".metadata_never_index"), "a").close()
@@ -91,12 +93,15 @@ def compact(s: Settings, path: str) -> bool:
     return hdiutil(load_pass(s), "compact", path, check=False, quiet=True) == 0
 
 
-def fsck(s: Settings, path: str, logfile: str, job=None) -> bool:
+def fsck(s: Settings, path: str, logfile: str, job=None, readonly: bool = False) -> bool:
     """File system check of an (unmounted) image: attach without mounting, fsck_hfs read-only."""
-    p = subprocess.run(["hdiutil", "attach", "-stdinpass", "-nomount", "-noverify", "-noautoopen", path],
+    ro = ["-readonly"] if readonly else []
+    p = subprocess.run(["hdiutil", "attach", "-stdinpass", "-nomount", "-noverify", "-noautoopen", *ro, path],
                        input=(load_pass(s) + "\0").encode(), stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, env=child_env())
     if p.returncode != 0:
+        with open(logfile, "wb") as f:
+            f.write(b"the image could not be opened:\n" + p.stderr)
         return False
     lines = p.stdout.decode(errors="replace").splitlines()
     whole = lines[0].split()[0] if lines and lines[0].split() else ""

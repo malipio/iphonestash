@@ -7,6 +7,9 @@
   `ISTASH_STREAM_LIMIT` (32G): above it you get a warning. If free space falls under
   `ISTASH_STREAM_RESERVE` (2G), the run stops cleanly: nothing is uploaded, Drive is unchanged, the
   local data is deleted, and the next run starts again normally.
+- **Local disk during `verify`:** a read cache of at most `ISTASH_STREAM_LIMIT` (32G); no copy of the image. It
+  stops if free space falls under `ISTASH_STREAM_RESERVE`. `verify` downloads a lot, though: up to twice
+  the image ([depths](verifying.md#on-demand-verify)).
 - **Local disk with `ISTASH_MODE=download` and for the first backup:** about the size of the
   iPhone's backup, which is roughly the phone's *used* storage minus iCloud-only data and apps.
   The tool estimates it from the phone and refuses to start if there isn't enough free space. Use
